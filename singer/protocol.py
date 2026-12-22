@@ -128,24 +128,38 @@ def expand_cuts(plan):
     return dict(plan, notes=notes)
 
 
+def check_frames(line, part, current):
+    last = {}
+    for index, edge, _ in line.get("cuts", ()):
+        note = part["notes"][index]
+        rate, hop = current.profile["sampleRate"], current.profile["hop"]
+        require(acoustic_frame(last.get(index, note["start"]), rate, hop) < acoustic_frame(edge, rate, hop)
+                < acoustic_frame(note["end"], rate, hop), f"short_note:{index}")
+        last[index] = edge
+
+
+def validate_cuts(cuts, notes):
+    previous = (-1, 0)
+    for cut in items(cuts, LIMITS["notes"] - len(notes), 1):
+        index, edge, pitch = items(cut, 3, 3)
+        number(index, 0, len(notes) - 1, True)
+        n = notes[index]
+        require(type(n.get("start")) is int and type(n.get("end")) is int)
+        number(edge, n["start"] + 1, n["end"] - 1, True)
+        number(pitch, 0, 127, True)
+        require((index, edge) > previous)
+        previous = index, edge
+
+
 def validate_sections(group, notes):
     """Resolved render data only. All banks share the original timing and lyric segments."""
     used = []
     total = 0
     melody = [n["pitch"] for n in notes]
-    for i, part in enumerate(items(group["sections"], 4, 2)):
-        obj(part, "pitches banks levelDb", "cuts" if i else "")
+    for i, part in enumerate(items(group["sections"], 4, 1)):
+        obj(part, "pitches banks levelDb", "cuts variants" if i else "variants")
         if "cuts" in part:
-            previous = (-1, 0)
-            for cut in items(part["cuts"], LIMITS["notes"] - len(notes), 1):
-                index, edge, pitch = items(cut, 3, 3)
-                number(index, 0, len(notes) - 1, True)
-                n = notes[index]
-                require(type(n.get("start")) is int and type(n.get("end")) is int)
-                number(edge, n["start"] + 1, n["end"] - 1, True)
-                number(pitch, 0, 127, True)
-                require((index, edge) > previous)
-                previous = index, edge
+            validate_cuts(part["cuts"], notes)
         number(part["levelDb"], -36, 0)
         for pitch in items(part["pitches"], len(notes), len(notes)):
             number(pitch, 0, 127, True)
@@ -156,6 +170,18 @@ def validate_sections(group, notes):
             total += 1
             if bank not in used:
                 used.append(bank)
+        if "variants" in part:
+            used_slots = set()
+            for variant in items(part["variants"], len(banks), 1):
+                obj(variant, "members pitches", "cuts")
+                for slot in items(variant["members"], len(banks), 1):
+                    number(slot, 0, len(banks) - 1, True)
+                    require(slot not in used_slots, "duplicate_member")
+                    used_slots.add(slot)
+                for pitch in items(variant["pitches"], len(notes), len(notes)):
+                    number(pitch, 0, 127, True)
+                if "cuts" in variant:
+                    validate_cuts(variant["cuts"], notes)
         # Doubled renders the first member of each bank before reusing any source.
         distinct = set(banks)
         require(set(banks[: len(distinct)]) == distinct, "incomplete_section_sources")
@@ -197,16 +223,20 @@ def validate_request(body, adapter):
 
             require(score(part) == score(plan), "incompatible_score")
         rows = validate_part(part, current)
+        if "cuts" in part:
+            require(group is None)
+            validate_cuts(part["cuts"], part["notes"])
+            check_frames(part, part, current)
         for section in (group or {}).get("sections", []):
             if i not in section["banks"]:
                 continue
-            last = {}
-            for index, edge, _ in section.get("cuts", ()):
-                note = part["notes"][index]
-                rate, hop = current.profile["sampleRate"], current.profile["hop"]
-                require(acoustic_frame(last.get(index, note["start"]), rate, hop) < acoustic_frame(edge, rate, hop)
-                        < acoustic_frame(note["end"], rate, hop), f"short_note:{index}")
-                last[index] = edge
+            lines = [section] * len(section["banks"])
+            for variant in section.get("variants", ()):
+                for slot in variant["members"]:
+                    lines[slot] = variant
+            for slot, bank in enumerate(section["banks"]):
+                if bank == i:
+                    check_frames(lines[slot], part, current)
         if results:
             require([r["word"] for r in rows] == [r["word"] for r in results[0]], "syllable_count")
         results.append(rows)
@@ -221,7 +251,7 @@ def resolve_adapter(adapter, voice):
 
 
 def validate_part(plan, adapter):
-    plan = obj(plan, IDENTITY + " frames notes recipe quality", "overrides takeRevision")
+    plan = obj(plan, IDENTITY + " frames notes recipe quality", "overrides takeRevision cuts")
     require(plan["quality"] == "final" and plan["recipe"] == adapter.profile["recipe"], "unsupported_recipe")
     number(plan.get("takeRevision", 0), integer=True)
     frames = number(plan["frames"], 1, LIMITS["frames"], True)

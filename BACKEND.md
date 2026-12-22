@@ -616,6 +616,8 @@ A Singer guide is one authored Score or melodic step pattern. [Reference and voi
 
 Optional rack [Singer Harmony](specifications/singer-harmony/implementation-record.md) v1 settings derive up to four sections before submission. Each resolved section carries per-segment pitches, ordinal banks per member and a level. The private service advertises `harmony: 1` on health. A missing capability prevents new harmony renders. Saved takes and legacy unison inputs keep the original protocol, manifest and snapshot versions.
 
+Individual editing uses [member timelines](specifications/singer-harmony/implementation-record.md#individual-singers). Preview includes active member IDs, spans for edited singer notes and predicted neural passes by phrase. New synthesis with private variants or solo cuts requires `harmonyMembers: 1`. Matching saved audio works offline.
+
 A Singer v1 syllable may set `startPosition` to an integer from 0 to 9,999 in
 ten-thousandths of its first note’s sounding duration. Omission means zero.
 Repeated links to one note require strictly increasing positions in lyric order.
@@ -1363,14 +1365,15 @@ Optional top-level `markovPresets` is editor metadata like arranger history. Per
 ### Snapshot formats
 
 Performance config, app-state recovery, clip model and native bundle envelope have
-independent version fields. Performance readers accept v1–41 and recovery readers
-accept v1–23. Writers choose the first applicable row, so a project with a DX7
+independent version fields. Performance readers accept v1–43 and recovery readers
+accept v1–25. Writers choose the first applicable row, so a project with a DX7
 cartridge and a v6 arrangement uses performance v30. Feature headings below
 identify the format in which a feature first appeared.
 
 | Highest applicable feature | Performance config | App-state recovery |
 | --- | ---: | ---: |
 | [Singer](specifications/singer/phase-1.md) Score data, clip v13, rack settings or selected takes, including reversible history | 41 | 23 |
+| Individual singer edits, melody-only lineups, member priority, clip v15 or retained member history | 43 | 25 |
 | Editable Singer parts, dormant lineups and pattern edits, including clip v14 and retained history | 42 | 24 |
 | Continuous CC mappings or a nondefault effect channel, including reversible history | 40 | 22 |
 | Controller startup reset suppressed, including reversible history | 39 | 21 |

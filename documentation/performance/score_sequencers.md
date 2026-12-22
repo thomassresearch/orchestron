@@ -174,7 +174,7 @@ All six sing English and German and support pitch, dynamics and vibrato. Review 
 ## Prepare a choir
 
 1. Stop the instruments and [open the voice settings](#choose-a-singing-voice) for the [Singer instance](../supplied/solo_singer.md) assigned to the Score. Set **Number of singers** from 1 to 32. Release the slider or confirm the number with Enter. In Unison, one singer uses the first voice.
-2. Start with **Hybrid**. The rack estimates neural takes per phrase as you drag. Keep **Unison** for one melody or [choose a harmony](#generate-harmony-from-one-score). Use separate Scores for independent melodies, rhythms or lyrics.
+2. Start with **Hybrid**. The rack estimates neural takes per phrase as you drag. Keep **Unison** for one melody or [choose a harmony](#generate-harmony-from-one-score). You can [vary the pitches and rhythm of one singer](#edit-one-singer) within each note. Use separate Scores for independent words, rests or entrances.
 3. Return to **Vocals** and choose **Prepare vocals**. The progress bar counts completed members across phrases. **Requested** and **Ready** show the size of the section and the current complete take. **Cancel** stops preparation without selecting a partial choir.
 4. Choose **Play edited Score** to hear the mixer and live **Stereo width** control. The phrase player auditions the dry stereo mix. Use **Save Performance** to keep the selected recording locally.
 
@@ -218,6 +218,30 @@ For three parts, select **Three-part harmony**. Ten singers give you four on the
 | Whole part | **Freeze part** locks the current pitches of that line in this pattern. New melody notes still receive automatic pitches. Use **Draw** or **Select** to return to melody editing. |
 
 Moving or shortening the melody moves or scales the divisions. Manual pitches stay fixed when you repitch the melody. Clip transposition shifts the sounding pitches of all parts together. A warning can indicate crossed parts, a note outside the chord or a pitch outside a voice’s preferred range. Listen before deciding whether to change it. If two changes are too close together to sing, undo the last division or lengthen the melody note.
+
+## Edit one singer
+
+Try the four-beat “home” example above with twelve singers in three parts. The rack assigns four singers to each part. In **Score → Harmony**, expand **Part 2** with its triangle. Choose **Expand** in the editor header if the roll is too small.
+
+1. Choose **Singer 3**, select the second pitch F4 and move it to A4. Only Singer 3 changes. Try changing F4 in **Shared part**. The other singers follow, while Singer 3 keeps A4.
+2. Choose **Singer 4**. Select one of its notes and choose **Remove subdivisions**, then press **3**. Click the middle third and enter MIDI **71** for B4. The outside thirds inherit E4 and G4 from the shared line at their starts. The original word still has one vowel.
+3. Choose **Singer and part** to see the shared line faintly behind the singer. **Compare on piano** plays both together. **S** isolates a singer for **Piano · phrase**. Use **M** to leave a singer out and the eye to hide notes. These controls affect the editor preview only.
+4. Use **Apply**, then **Prepare vocals** to hear the full choir. Save the performance to keep the new recording.
+
+![Singer 4 sings three pitches above one sustained C4. The middle B4 starts one third into the note. The faint shared line has four pitches.](../../screenshots/singer-individual-harmony.png)
+
+A singer starts with the shared part’s pitches and timing. You can also select an individual melody singer, including a solo or Unison singer. Editing that singer leaves the original Score notes, lyrics and harmony reference intact.
+
+| To change | What to do |
+| --- | --- |
+| Pitch only | Select the singer and drag, use the arrows or enter a MIDI pitch. **Inherit pitch** clears the override and keeps the current rhythm. |
+| Rhythm | Split, merge or move an edge. This singer now owns the rhythm for this melody note. An inherited pitch follows the shared part at the start of the segment and holds until the singer’s next change. |
+| Return to shared timing | **Follow part timing** keeps individual pitches at shared starts. It can discard changes between those starts. **Reset to part** removes the individual edits on the selected melody notes. |
+| Protect the line | **Lock** protects a pitch and its edges. **Freeze singer** locks the current line throughout the pattern. Unlock protected notes before using **Reset singer**. |
+| Share a variation | Select notes, choose **Copy to singers** and select the recipients. **Promote to shared part** applies the line to the backing part. These commands copy complete melody notes including subdivisions. |
+| Edit the shared rhythm | Splitting a shared segment carries individual overrides into its children. When an edit would lose an override or move a locked edge, choose **Preserve individual timing** to keep that singer’s rhythm. |
+
+Reduce the number of singers to six. Singers 3 and 4 in each part become inactive. Raise it to twelve to restore their edits. To keep a particular singer when reducing the choir, choose **Singer priority → Keep first** in the rack. This affects every pattern on the instrument. A singer’s number stays with their edits even when you change the voice model. When moving music to a different Singer, assign both the parts and individual singers explicitly.
 
 ## Follow a bassline or chords
 

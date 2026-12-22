@@ -2,11 +2,11 @@
 
 from fractions import Fraction
 
-from backend.app.models.singer import active_singer, input_key
+from backend.app.models.singer import active_singer, input_key, section_sources
 from backend.app.services.clip_transposition import variant
 from backend.app.services.score_sequencer import vocal_attacks
 from backend.app.services.singer_harmony import layout
-from backend.app.services.singer_layers import edit_index, needs_guide, part_id, plan_harmony, source_bounds
+from backend.app.services.singer_layers import edit_index, musical_layout, needs_guide, part_id, plan_harmony, source_bounds
 from backend.app.services.singer_phrases import LyricMappingError, Phrase, RATE, TICKS, phrase_groups
 from backend.app.services.singer_voicing import resolve_guide
 
@@ -16,10 +16,10 @@ def preview(wire, config, singer, pair, revision):
     source = track.pads[0]
     original = config.tracks[track.track_id].pads[source.pad_index]
     settings = active_singer(singer)
-    h = settings.get("harmony")
-    if not h:
-        raise ValueError("inactive_harmony")
+    h = musical_layout(singer, track.instrument_id)
     profiles, rows = layout(settings)
+    if not rows:
+        rows = [[i % len(profiles) for i in range(singer.get("count", 1))]]
     lyrics = source.vocals or {"words": []}
     edits = edit_index(h, lyrics, track.instrument_id)
     bounds = source_bounds(source, track.timing)
@@ -39,6 +39,8 @@ def preview(wire, config, singer, pair, revision):
         guide = resolve_guide(settings, track, wire, config)
     scale = Fraction(60 * RATE, TICKS * tempo)
 
+    costs = []
+
     def project(shift):
         pad = variant(original, shift)
         result = []
@@ -57,7 +59,9 @@ def preview(wire, config, singer, pair, revision):
                 ordinal += counts[-1]
             phrase = Phrase(start, end, start - origin, tuple(ids), dict(notes=notes, words=words), tuple(counts))
             spans = []
-            plan_harmony(pad, phrase, h, rows, original, shift, guide, profiles, tempo, edits, bounds, spans)
+            sections = plan_harmony(pad, phrase, h, rows, original, shift, guide, profiles, tempo, edits, bounds, spans)
+            if shift == pair:
+                costs.append(sum(1 for section in sections for _ in section_sources(settings.get("mode", "hybrid"), section)))
             for span in spans:
                 span["phrase"] = number
             result.extend(spans)
@@ -71,7 +75,7 @@ def preview(wire, config, singer, pair, revision):
     # mistaking the last visible segment for the end of the parent note.
     ends = {}
     for span in reversed(spans):
-        key = span["partId"], span["noteId"]
+        key = span["partId"], span.get("memberId"), span["noteId"]
         span["end"] = ends.get(key, [1, 1])
         ends[key] = span["start"]
     # Include the selected occurrence in the revision fingerprint, even for two
@@ -81,5 +85,6 @@ def preview(wire, config, singer, pair, revision):
     return dict(revision=revision, fingerprint=fingerprint, spans=spans, provisional=provisional,
                 trackId=track.track_id, patternId=source.pattern_id, padIndex=source.pad_index,
                 lineupId=h.get("lineupId", track.instrument_id), transpose=list(pair),
-                parts=[dict(partId=part_id(p, i), banks=[profiles[b]["bankId"] for b in rows[i]])
+                passes=costs,
+                parts=[dict(partId=part_id(p, i), members=p["slots"], banks=[profiles[b]["bankId"] for b in rows[i]])
                        for i, p in enumerate(h["parts"])])

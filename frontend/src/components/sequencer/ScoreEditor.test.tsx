@@ -981,6 +981,19 @@ it("keeps a generated line out of melody selection and commits a single independ
   expect(commit).toHaveBeenCalledTimes(1);
   const edited=commit.mock.calls[0][0] as ScorePadState;
   expect(edited.notes).toEqual([note()]);
-  expect(edited.vocals?.harmonyEdits?.edits[0].segments.map(s=>s.start)).toEqual([[0,1],[1,3],[2,3]]);
+  const record=edited.vocals?.harmonyEdits?.edits[0];
+  expect(record && "segments" in record && record.segments.map(s=>s.start)).toEqual([[0,1],[1,3],[2,3]]);
+  // Begin again with the inherited preview. A locked or edited shared pitch must
+  // never be addressed by the individual action.
+  fireEvent.click(screen.getByRole("button",{name:"Individual singers Part 2"}));
+  fireEvent.click(screen.getByRole("button",{name:"Part 2 · Singer 1"}));
+  const member=await screen.findByRole("button",{name:/Part 2 · Singer 1 · E5/});
+  fireEvent.pointerDown(member,{button:0,pointerId:2});
+  fireEvent.pointerUp(member,{pointerId:2});
+  fireEvent.keyDown(member,{key:"ArrowUp"});
+  const individual=commit.mock.calls[1][0] as ScorePadState;
+  expect(individual.vocals?.harmonyEdits).toMatchObject({version:2,edits:[record,{
+    target:{kind:"member",partId:"part-1",memberId:"part-1-0"},noteId:"root",overrides:[{segmentId:"whole",pitch:77}]
+  }]});
   expect(release).toHaveBeenCalled();
 });

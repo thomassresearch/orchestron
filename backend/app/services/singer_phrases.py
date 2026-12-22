@@ -189,7 +189,7 @@ def _combine_curves(phrase, accent, bounds):
 def phrase_groups(pad, vocals, tempo, *, edits=None):
     # Bound sections before rendering. Reserve additional targets once per source
     # note, even when several lyric segments share that note.
-    extra = {}
+    extra = dict(getattr(edits, "extra", {}))
     for (_, identity), parts in (edits or {}).items():
         extra[identity] = max(extra.get(identity, 0), len(parts) - 1)
     attacks = vocal_attacks(pad, vocals)

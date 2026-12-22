@@ -14918,3 +14918,20 @@ def test_singer_preview_without_renderer_and_recovery_gate(tmp_path):
         assert response.json()["config"]["sequencer"]["scoreTracks"][0]["pads"][0] == pad
         edits["version"] = 2
         assert client.put("/api/app-state", json={"state": doc}).status_code == 422
+        members = json.loads((folder / "members.json").read_text())
+        edits["edits"].extend(dict(e, noteId=pad["notes"][0]["id"]) for e in members)
+        doc["version"] = 25
+        assert client.put("/api/app-state", json={"state": doc}).status_code == 200
+        assert client.post("/api/performances", json=dict(name="Too old", config=song)).status_code == 422
+        song["version"] = 43
+        assert client.post("/api/performances", json=dict(name="Members", config=song)).status_code == 201
+        from backend.tests.test_singer_layers import member_track
+        choir, _ = config(12, dedicated=[0, 1, 2])
+        choir["mode"] = "doubled"
+        body.update(track=member_track().model_dump(mode="json"), singer=choir)
+        result = client.post(path, json=body).json()
+        assert result["passes"] == [5]
+        line = [s for s in result["spans"] if s.get("memberId") == "part-1-3"]
+        assert [s["pitch"] for s in line] == [64, 71, 67]
+        assert [s["end"] for s in line] == [[1, 3], [2, 3], [1, 1]]
+        assert [s["soundingPitch"] for s in line] == [66, 73, 69]

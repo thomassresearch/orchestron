@@ -8,7 +8,11 @@ export function voicePin({ bankId, version, digest, adapterRevision }: Pin): Pin
 
 export const partKey = (p: HarmonyPart, i: number) => p.partId ?? "part-" + i;
 export function lineup(config: SingerConfig, owner: string): SingerHarmony {
-  const h = config.harmony!;
+  const h: SingerHarmony = config.harmony ?? {
+    version: 1,
+    method: "diatonic",
+    parts: [{ interval: 0, levelDb: 0 }],
+  };
   if (h.version === 2) return structuredClone(h);
   const ids = h.parts.map(partKey);
   return {
@@ -30,7 +34,7 @@ export function lineup(config: SingerConfig, owner: string): SingerHarmony {
 // Keep v1 sessions untouched until a pattern actually owns edits. This projection
 // belongs to persistence so a cancelled local draft never mutates the shared rack.
 export function withLineupIds(seq: SequencerState, bindings: SequencerInstrumentBinding[]) {
-  if (!bindings.some((b) => b.singer?.harmony?.version === 1)) return bindings;
+  if (!bindings.some((b) => b.singer && b.singer.harmony?.version !== 2)) return bindings;
   const owners = new Set<string>();
   for (const track of seq.scoreTracks)
     for (const pad of track.pads) {
@@ -42,10 +46,15 @@ export function withLineupIds(seq: SequencerState, bindings: SequencerInstrument
         owners.add(def.payload.vocals.harmonyEdits.lineupId);
     }
   return bindings.map((b) =>
-    b.singer?.harmony?.version === 1 && owners.has(b.id)
+    b.singer && b.singer.harmony?.version !== 2 && owners.has(b.id)
       ? { ...b, singer: { ...b.singer, harmony: lineup(b.singer, b.id) } }
       : b,
   );
+}
+
+export function activeMembers(part: HarmonyPart, size: number) {
+  const chosen = new Set((part.memberOrder ?? part.memberIds!).slice(0, size));
+  return part.memberIds!.filter((m) => chosen.has(m));
 }
 
 export function requiresGuide(
@@ -63,7 +72,14 @@ export function requiresGuide(
   if (!parts.length) return false;
   const edits = lyrics?.harmonyEdits;
   if (!edits || edits.lineupId !== (h.lineupId ?? owner)) return true;
-  const fixed = new Map(edits.edits.map((e) => [JSON.stringify([e.target.partId, e.noteId]), e.segments]));
+  const index = new Map(
+    edits.edits.map((e) => [
+      JSON.stringify([e.target.partId, e.target.kind === "member" ? e.target.memberId : null, e.noteId]),
+      e,
+    ]),
+  );
+  const live = activeParts(lineup(config!, owner), config?.count ?? 1);
+  const counts = singerLayout(config).rows;
   const silent = new Set(lyrics?.silentNoteIds);
   return notes.some(
     (n) =>
@@ -71,15 +87,29 @@ export function requiresGuide(
       (n.startTicks ?? 0) < length &&
       !silent.has(n.id) &&
       parts.some((id) => {
-        const segments = fixed.get(JSON.stringify([id, n.id]));
-        return (
-          !segments ||
-          segments.some(
-            (s) =>
-              s.pitch === undefined &&
-              (n.startTicks ?? 0) + ((n.durationTicks ?? 1) * s.start[0]) / s.start[1] < length,
-          )
-        );
+        const part = live.find((p) => p.partId === id)!;
+        const shared = index.get(JSON.stringify([id, null, n.id]));
+        const segments =
+          shared && "segments" in shared
+            ? shared.segments
+            : [{ id: "whole", start: [0, 1], pitch: undefined }];
+        return segments.some((s, k) => {
+          const left = s.start[0] / s.start[1],
+            next = segments[k + 1]?.start;
+          if (s.pitch !== undefined || (n.startTicks ?? 0) + (n.durationTicks ?? 1) * left >= length)
+            return false;
+          return activeMembers(part, counts[live.indexOf(part)]?.length ?? 1).some((member) => {
+            const record = index.get(JSON.stringify([id, member, n.id]));
+            if (!record) return true;
+            if ("overrides" in record) return !record.overrides.some((o) => o.segmentId === s.id);
+            return record.segments.some(
+              (t) =>
+                t.pitch === undefined &&
+                t.start[0] / t.start[1] >= left &&
+                (!next || t.start[0] / t.start[1] < next[0] / next[1]),
+            );
+          });
+        });
       }),
   );
 }
@@ -102,6 +132,7 @@ export function sizeChange(config: SingerConfig, count: number, owner?: string):
         }
         used.add(id);
         p.memberIds!.push(id);
+        p.memberOrder?.push(id);
       }
     });
     return { ...config, count, harmony: next, mode: count === 1 ? "solo" : next.choirMode };

@@ -145,6 +145,7 @@ class Jobs:
                 build=BUILD,
                 harmony=1,
                 harmonySubdivisions=1,
+                harmonyMembers=1,
                 epoch=self.epoch,
                 counts=self.counts.copy(),
                 limits=LIMITS,

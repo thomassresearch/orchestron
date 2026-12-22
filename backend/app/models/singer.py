@@ -93,12 +93,16 @@ def singer_config(config):
                 number(ref["padIndex"], 0, 7, True)
         intervals = set()
         part_ids, members = set(), set()
-        for i, part in enumerate(items(h["parts"], 4 if editable else min(count, 4), 2)):
+        for i, part in enumerate(items(h["parts"], 4 if editable else min(count, 4), 1 if editable else 2)):
             if editable:
-                obj(part, "interval levelDb partId memberIds", "voiceDigest label color")
+                obj(part, "interval levelDb partId memberIds", "voiceDigest label color memberOrder")
                 unique(part_ids, text(part["partId"]))
                 for identity in items(part["memberIds"], 32, 1):
                     unique(members, text(identity))
+                if "memberOrder" in part:
+                    order = items(part["memberOrder"], 32, 1)
+                    require(all(text(v) in part["memberIds"] for v in order)
+                            and len(set(order)) == len(order) == len(part["memberIds"]))
                 if "label" in part:
                     text(part["label"])
                 if "color" in part:
@@ -147,10 +151,11 @@ def active_singer(config):
     return projected
 
 
-def harmony_edits(value, notes, *, allow_members=False):
-    """Version two of the edit payload reserves explicit member targets for a future reader."""
+def harmony_edits(value, notes, *, allow_members=True):
+    """Check both timeline forms, including references to implicit unsplit notes."""
     obj(value, "version lineupId edits", versions=(1, 2) if allow_members else (1,))
     text(value["lineupId"], 256)
+    shared = {}
     seen, total = set(), 0
     for edit in items(value["edits"], 30000):
         inherited = value["version"] == 2 and isinstance(edit, dict) and "overrides" in edit
@@ -173,6 +178,8 @@ def harmony_edits(value, notes, *, allow_members=False):
                 require(total <= 100000, "singer_limit")
             continue
         previous, ids = (-1, 1), set()
+        if target["kind"] == "part":
+            shared[target["partId"], edit["noteId"]] = ids
         for i, segment in enumerate(items(edit["segments"], 32, 1)):
             obj(segment, "id start", "pitch locked")
             unique(ids, text(segment["id"]))
@@ -187,6 +194,11 @@ def harmony_edits(value, notes, *, allow_members=False):
                 require(segment["locked"] is True and "pitch" in segment)
             total += 1
             require(total <= 100000, "singer_limit")
+
+    for edit in value["edits"]:
+        if "overrides" in edit:
+            spans = shared.get((edit["target"]["partId"], edit["noteId"]), {"whole"})
+            require(all(o["segmentId"] in spans for o in edit["overrides"]), "missing_harmony_segment")
 
 
 def take_manifest(manifest):
@@ -320,9 +332,10 @@ def _validate_clip(clip):
             pad = definition.get("payload")
             if isinstance(pad, dict) and "vocals" in pad:
                 require(
-                    lane.get("source") == definition.get("source") == "score" and clip.get("version") in (13, 14)
+                    lane.get("source") == definition.get("source") == "score" and clip.get("version") in (13, 14, 15)
                     and isinstance(pad["vocals"], dict)
-                    and (clip["version"] >= 14 or "harmonyEdits" not in pad["vocals"]),
+                    and (clip["version"] >= 14 or "harmonyEdits" not in pad["vocals"])
+                    and (clip["version"] >= 15 or not member_harmony(pad["vocals"])),
                     "singer_clip_version",
                 )
                 vocals(pad["vocals"], pad.get("notes", []))
@@ -367,6 +380,25 @@ def _replay_vocals(clip, history):
                     else:
                         parent[key] = deepcopy(replacement)
             _validate_clip(current)
+
+
+def member_harmony(node):
+    """Detect feature use even in disconnected lineups and retained undo records."""
+    if isinstance(node, list):
+        return any(member_harmony(x) for x in node)
+    if not isinstance(node, dict):
+        return False
+    if "lineupId" in node:
+        if "edits" in node and node.get("version") == 2:
+            return True
+        if isinstance(node.get("parts"), list) and len(node["parts"]) == 1:
+            return True
+    if "memberOrder" in node or (node.get("kind") == "member" and "memberId" in node):
+        return True
+    if isinstance(node.get("path"), list) and "harmonyEdits" in node["path"] and "version" in node["path"]:
+        return True
+    return any(member_harmony(v) for k, v in node.items() if isinstance(v, (dict, list))
+               and k not in ("steps", "notes", "words", "expression", "keypoints", "singerTakes", "patch"))
 
 
 def editable_harmony(node):
@@ -519,12 +551,35 @@ def section_passes(mode, banks):
     return min(len(banks), 4) if mode == "hybrid" else len(set(banks))
 
 
+def section_sources(mode, section):
+    """Cover each bank and effective line before allocating extra Hybrid sources."""
+    assignments = [0] * len(section["banks"])
+    for index, variant in enumerate(section.get("variants", ()), 1):
+        for slot in variant["members"]:
+            assignments[slot] = index
+    groups = {}
+    for slot, bank in enumerate(section["banks"]):
+        groups.setdefault((bank, assignments[slot]), []).append(slot)
+    limit = max(len(groups), section_passes(mode, section["banks"]))
+    selected = {slots[0] for slots in groups.values()}
+    for slot in range(len(assignments)):
+        if len(selected) == limit:
+            break
+        selected.add(slot)
+    for slot in sorted(selected):
+        bank, index = section["banks"][slot], assignments[slot]
+        peers = groups[bank, index]
+        sources = [p for p in peers if p in selected]
+        line = section["variants"][index - 1] if index else section
+        yield bank, slot, peers[sources.index(slot)::len(sources)], line
+
+
 def neural_count(plan):
     group = plan.get("ensemble")
     if not group:
         return 1
     if "sections" in group:
-        return sum(section_passes(group["mode"], part["banks"]) for part in group["sections"])
+        return sum(1 for part in group["sections"] for _ in section_sources(group["mode"], part))
     size = group["count"]
     if group["mode"] == "independent":
         return size

@@ -91,6 +91,10 @@ it("commits a section size once on release and pins the ordered roster", async (
   expect(neuralPasses(current())).toBe(8);
   fireEvent.click(screen.getByText(/Reshuffle/));
   expect(current().seed).toBe(1);
+  fireEvent.click(screen.getByText("Singer priority"));
+  fireEvent.click(screen.getAllByRole("button",{name:"Keep first"})[3]);
+  expect(current().harmony?.parts[0].memberOrder?.[0]).toBe("part-0-3");
+  expect(current().harmony?.parts[0].memberIds?.[0]).toBe("part-0-0");
   expect(fetch).toHaveBeenCalledTimes(1);
 });
 

@@ -36,6 +36,7 @@ export function HarmonyControls({
   save: (value: SingerConfig) => void;
 }) {
   const h = config.harmony;
+  const roster = lineup(config, owner);
   const [raised, setRaised] = useState(0);
   const [customEditor, setCustomEditor] = useState(false);
   const enabled = h?.parts.filter((p) => !h.enabledPartIds || h.enabledPartIds.includes(p.partId!)) ?? [];
@@ -46,7 +47,8 @@ export function HarmonyControls({
         ? "custom"
         : (names.find(
             (k) =>
-              methodFor(k) === h.method && [0, ...presets[k]].join() === enabled.map((p) => p.interval).join(),
+              methodFor(k) === h.method &&
+              [0, ...presets[k]].join() === enabled.map((p) => p.interval).join(),
           ) ?? "custom");
   const projected = sizeChange(config, count, owner);
   const { rows, active } = singerLayout(projected);
@@ -169,7 +171,11 @@ export function HarmonyControls({
     <div className="singer-harmony">
       <label>
         {copy("harmony")}
-        <select value={preset} disabled={!config.voices.length} onChange={(e) => selectPreset(e.target.value)}>
+        <select
+          value={preset}
+          disabled={!config.voices.length}
+          onChange={(e) => selectPreset(e.target.value)}
+        >
           <option value="unison">{copy("unison")}</option>
           {names.map((k) => (
             <option key={k} value={k}>
@@ -179,6 +185,44 @@ export function HarmonyControls({
           <option value="custom">{copy("custom")}</option>
         </select>
       </label>
+      {roster.parts.some((p) => p.memberIds!.length > 1) && (
+        <details className="text-xs">
+          <summary>{copy("rank")}</summary>
+          <small>{copy("sharedRack")}</small>
+          {roster.parts.map((p, i) => {
+            const order = p.memberOrder ?? p.memberIds!;
+            if (order.length < 2) return null;
+            const live = projected.harmony
+              ? (rows[roster.parts.filter((x) => !liveIds || liveIds.includes(x.partId!)).indexOf(p)]
+                  ?.length ?? 0)
+              : count;
+            return (
+              <div key={p.partId}>
+                <b>{p.label || (i ? copy("part") + " " + (i + 1) : copy("melody"))}</b>
+                {order.map((id, j) => (
+                  <div key={id} className="flex justify-between gap-1">
+                    <span>
+                      {copy("individual")} {p.memberIds!.indexOf(id) + 1}{" "}
+                      {j >= live ? " · " + copy("inactivePart") : ""}
+                    </span>
+                    <button
+                      type="button"
+                      disabled={!j}
+                      onClick={() => {
+                        const next = lineup(config, owner);
+                        next.parts[i].memberOrder = [id, ...order.filter((x) => x !== id)];
+                        save(sizeChange({ ...config, harmony: next }, count, owner));
+                      }}
+                    >
+                      {copy("priority")}
+                    </button>
+                  </div>
+                ))}
+              </div>
+            );
+          })}
+        </details>
+      )}
       {h && (
         <>
           {raised === config.count && (
@@ -362,7 +406,11 @@ export function HarmonyControls({
                     }}
                   />
                 </div>
-                <PartLevel value={p.levelDb} label={copy("level")} save={(levelDb) => update(i, { levelDb })} />
+                <PartLevel
+                  value={p.levelDb}
+                  label={copy("level")}
+                  save={(levelDb) => update(i, { levelDb })}
+                />
               </div>
             );
           })}

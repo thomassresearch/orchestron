@@ -1,9 +1,17 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent } from "react";
 import { createPortal } from "react-dom";
 import { Eye, EyeOff, LockKeyhole, UnlockKeyhole, Square, Volume2 } from "lucide-react";
-import { changeHarmony, ratio, spanKey, type Action } from "../../lib/harmonyEdits";
+import {
+  changeHarmony,
+  MemberConflict,
+  transferLine,
+  type Resolution,
+  ratio,
+  spanKey,
+  type Action,
+} from "../../lib/harmonyEdits";
 import { activeParts, readVocals, type SingerHarmony } from "../../lib/singer";
-import { partKey } from "../../lib/singerChoir";
+import { activeMembers, partKey, lineup as memberLineup } from "../../lib/singerChoir";
 import { scorePitchLabel } from "../../lib/scoreSequencer";
 import type { ScorePadState, ScoreTrackState, SequencerInstrumentBinding, GuiLanguage } from "../../types";
 import { vocalCopy } from "./vocalCopy";
@@ -39,14 +47,14 @@ export function EditableHarmony({
 }: Props) {
   const copy = vocalCopy(language);
   const settings = binding.singer!;
-  const h = settings.harmony;
-  const lineup = h?.lineupId ?? binding.id;
-  const live = h ? activeParts(h, settings.count ?? 1) : [];
+  const h = useMemo(() => memberLineup(settings, binding.id), [settings, binding.id]);
+  const lineup = h.lineupId!;
+  const live = activeParts(h, settings.count ?? 1);
   const ids = live.map(partKey);
   const keyboardTarget = useRef<string>();
   const [compact, collapse] = useState(false);
   const [focused, focus] = useState("");
-  const primary = ids.slice(1).includes(focused) ? focused : ids[1];
+  const primary = ids.includes(focused) ? focused : (ids[1] ?? ids[0]);
   const [hidden, hide] = useState<string[]>([]);
   const [muted, mute] = useState<string[]>([]);
   const [solo, isolate] = useState("");
@@ -57,17 +65,81 @@ export function EditableHarmony({
   const [line, moveLine] = useState<number>();
   const gesture = useRef<{ key: string; y: number; offset: number; edge: boolean }>();
   const { plan, error: issue, refresh, tempo } = useHarmonyPreview(binding, track, pad, !!primary);
-  const spans = useMemo(() => timedSpans(plan, pad, length), [plan, pad, length]);
+  const allSpans = useMemo(() => timedSpans(plan, pad, length), [plan, pad, length]);
+  const spans = useMemo(() => allSpans.filter((s) => !s.memberId), [allSpans]);
   const selected = useMemo(() => new Set(selection), [selection]);
-  const part = spans.filter((s) => s.partId === primary);
+  const rows = live.map((p, i) => {
+    const row = plan?.parts.find((r) => r.partId === p.partId);
+    const count = Math.ceil(((settings.count ?? 1) - i) / live.length);
+    return (row?.members ?? activeMembers(p, count)).map((id, j) => ({
+      id,
+      partId: p.partId!,
+      bank: row?.banks[j],
+      number: p.memberIds!.indexOf(id) + 1,
+    }));
+  });
+  const [focusMember, setMember] = useState("");
+  const [show, setShow] = useState("withPart");
+  const [expanded, expand] = useState("");
+  const [copying, setCopying] = useState(false);
+  const [recipients, setRecipients] = useState<string[]>([]);
+  const [hiddenMembers, hideMember] = useState<string[]>([]);
+  const [mutedMembers, muteMember] = useState<string[]>([]);
+  const [soloMember, soloOne] = useState("");
+  const [pending, request] = useState<{
+    error: MemberConflict;
+    pad: ScorePadState;
+    plan: typeof plan;
+    run: (r: Resolution) => void;
+  }>();
+  const activeRow = rows[ids.indexOf(primary)] ?? [];
+  const singer =
+    activeRow.find((m) => m.id === focusMember) ?? (primary === ids[0] ? activeRow[0] : undefined);
+  const member = singer?.id;
+  const dormant = new Set(
+    pad.vocals?.harmonyEdits?.edits.flatMap((e) => (e.target.kind === "member" ? [e.target.memberId] : [])),
+  );
+  rows.flat().forEach((m) => dormant.delete(m.id));
+  const byMember = useMemo(() => {
+    const map = new Map<string, TimedSpan[]>();
+    for (const s of allSpans)
+      if (s.memberId) {
+        if (!map.has(s.memberId)) map.set(s.memberId, []);
+        map.get(s.memberId)!.push(s);
+      }
+    return map;
+  }, [allSpans]);
+  function memberLine(m: (typeof activeRow)[number], base: TimedSpan[]) {
+    const edits = byMember.get(m.id) ?? [];
+    const replaced = new Set(edits.map((s) => s.noteId));
+    const result = base
+      .filter((s) => !replaced.has(s.noteId))
+      .map((s) => ({
+        ...s,
+        manual: false,
+        locked: false,
+        memberId: m.id,
+        warnings: s.warnings.filter((w) => !w.includes("|") || w.split("|")[1] === m.bank),
+      }));
+    return [...result, ...edits].sort((a, b) => a.from - b.from);
+  }
+  const shared = spans.filter((s) => s.partId === primary);
+  const part = singer ? memberLine(singer, shared) : shared;
   const backing = spans.filter((s) => s.partId !== ids[0]);
   const picked = part.filter((s) => selected.has(spanKey(s)));
   const current = picked[0];
   const note = pad.notes.find((n) => n.id === current?.noteId);
-  const split = !!current && part.some((s) => s.noteId === current.noteId && s.segmentId !== current.segmentId);
+  const split =
+    !!current && part.some((s) => s.noteId === current.noteId && s.segmentId !== current.segmentId);
   const piano = useHarmonyPiano(track, pad, tempo, plan);
   const owner = pad.vocals?.harmonyEdits?.lineupId;
-  const mismatch = !!owner && owner !== lineup;
+  const mismatch =
+    !!owner &&
+    (owner !== lineup ||
+      !!pad.vocals?.harmonyEdits?.edits.some(({ target }) => {
+        const p = h.parts.find((row) => row.partId === target.partId);
+        return !p || (target.kind === "member" && !p.memberIds?.includes(target.memberId));
+      }));
   const svg = layer?.ownerSVGElement;
   const step = beat / track.timing.stepsPerBeat;
   useLayoutEffect(() => {
@@ -93,10 +165,10 @@ export function EditableHarmony({
     cancel();
   }, [plan]);
   function name(i: number) {
-    return live[i].label || (i ? copy("part") + " " + (h!.parts.indexOf(live[i]) + 1) : copy("melody"));
+    return live[i].label || (i ? copy("part") + " " + (h.parts.indexOf(live[i]) + 1) : copy("melody"));
   }
   function color(i: number) {
-    return live[i].color ?? colors[h!.parts.indexOf(live[i])];
+    return live[i].color ?? colors[h.parts.indexOf(live[i])];
   }
   function message(err: unknown) {
     const reason = err instanceof Error ? err.message : String(err);
@@ -109,6 +181,8 @@ export function EditableHarmony({
         return copy("harmonyRange");
       case "choose_melody":
         return copy("chooseLine");
+      case "missing_harmony_member":
+        return copy("missingMember");
       case "lockedPitch":
       case "pitchLimit":
       case "edgeError":
@@ -150,8 +224,11 @@ export function EditableHarmony({
   function apply(action: Action, targets = picked) {
     if (!targets.length || !plan || mismatch) return;
     if (current && layer?.contains(document.activeElement)) keyboardTarget.current = spanKey(current);
-    const destructive = action === "join" || action === "whole" || action === "automatic" || action === "reset";
-    const affected = action === "whole" ? part.filter((s) => s.noteId === current?.noteId) : targets;
+    const destructive =
+      action === "join" || action === "whole" || action === "automatic" || action === "reset";
+    const ids = new Set(targets.map((s) => s.noteId));
+    const affected =
+      action === "whole" || action === "reset" ? part.filter((s) => ids.has(s.noteId)) : targets;
     if (
       destructive &&
       (affected.some((s) => s.manual && !s.locked) ||
@@ -159,12 +236,27 @@ export function EditableHarmony({
       !window.confirm(copy("confirmEdit") + " · " + affected.length)
     )
       return;
+    transaction((r) => changeHarmony(pad, lineup, targets, action, r));
+  }
+  function transaction(run: (resolution?: Resolution) => ScorePadState, resolution?: Resolution) {
     try {
-      const next = changeHarmony(pad, lineup, targets, action);
-      if (onCommit(next)) report("");
+      if (onCommit(run(resolution))) report("");
+      request(undefined);
     } catch (e) {
-      report(message(e));
+      if (e instanceof MemberConflict) request({ error: e, pad, plan, run: (r) => transaction(run, r) });
+      else report(message(e));
     }
+  }
+  function transfer(to: (string | undefined)[]) {
+    if (!picked.length || plan?.provisional || mismatch) return;
+    const notes = new Set(picked.map((s) => s.noteId));
+    const data = part.filter((s) => notes.has(s.noteId));
+    if (pad.notes.some((n) => notes.has(n.id) && n.startTicks + n.durationTicks > length))
+      return report(copy("wholeNoteOnly"));
+    if (!window.confirm(copy("copyNotes") + " · " + notes.size + " × " + to.length)) return;
+    transaction((r) => transferLine(pad, lineup, data, to, r));
+    setCopying(false);
+    setRecipients([]);
   }
   function position(e: PointerEvent) {
     const tick = ((e.clientX - (svg?.getBoundingClientRect().left ?? 0) + view.left - 64) * beat) / zoom;
@@ -179,7 +271,26 @@ export function EditableHarmony({
       report(message(e));
     }
   }
-  function choose(id: string) {
+  function choose(id: string, target?: string) {
+    setMember(target ?? "");
+    setRecipients([]);
+    setCopying(false);
+    request(undefined);
+    if (target) {
+      expand(id);
+      hideMember(hiddenMembers.filter((v) => v !== target));
+    }
+    const el = svg?.closest(".ws-score-grid");
+    const candidates =
+      target && byMember.get(target)?.length ? byMember.get(target)! : spans.filter((s) => s.partId === id);
+    const first = candidates.find(
+      (s) => (s.to * zoom) / beat >= view.left && (s.from * zoom) / beat < view.left + view.width - 64,
+    );
+    if (el && first) {
+      const y = (127 - first.pitch) * row;
+      if (y < el.scrollTop || y + row > el.scrollTop + el.clientHeight - 28)
+        el.scrollTop = Math.max(0, y - el.clientHeight / 2 + 28);
+    }
     focus(id);
     hide(hidden.filter((k) => k !== id));
     select([]);
@@ -192,9 +303,9 @@ export function EditableHarmony({
     e.stopPropagation();
     report("");
     const key = spanKey(s);
-    if (s.partId !== primary) choose(s.partId);
+    if (!activeSpan(s)) choose(s.partId, s.memberId);
     const boundary = (e.target as Element).hasAttribute("data-boundary");
-    if (e.shiftKey && s.partId === primary) {
+    if (e.shiftKey && activeSpan(s)) {
       e.currentTarget.focus();
       select(toggle(selection, key));
       return;
@@ -232,11 +343,43 @@ export function EditableHarmony({
       report(message(e));
     }
   }
-  const audible = (s: TimedSpan) => !muted.includes(s.partId) && (!ids.includes(solo) || s.partId === solo);
-  const visible = spans.filter(
+  function audition() {
+    const phrase = current?.phrase ?? 0;
+    const notes: TimedSpan[] = [];
+    const individualSolo = rows.flat().some((m) => m.id === soloMember);
+    for (const group of rows) {
+      const base = spans.filter((s) => s.partId === group[0]?.partId && s.phrase === phrase);
+      let inherited = false;
+      for (const m of group) {
+        if (
+          individualSolo
+            ? m.id !== soloMember
+            : muted.includes(m.partId) ||
+              mutedMembers.includes(m.id) ||
+              (ids.includes(solo) && solo !== m.partId)
+        )
+          continue;
+        if (byMember.has(m.id)) notes.push(...memberLine(m, base).filter((s) => s.phrase === phrase));
+        else if (!inherited) {
+          notes.push(...base);
+          inherited = true;
+        }
+      }
+    }
+    piano.listen(notes);
+  }
+  const activeSpan = (s: TimedSpan) => s.partId === primary && s.memberId === member;
+  const displayed = member
+    ? [
+        ...(show === "justMember" ? [] : show === "viewAll" ? backing : shared),
+        ...(show === "viewAll" ? allSpans.filter((s) => s.memberId && s.memberId !== member) : []),
+        ...part,
+      ]
+    : backing;
+  const visible = displayed.filter(
     (s) =>
-      s.partId !== ids[0] &&
-      !hidden.includes(s.partId) &&
+      (s.partId !== ids[0] || !!s.memberId || !!member) &&
+      !(s.memberId ? hiddenMembers.includes(s.memberId) : hidden.includes(s.partId)) &&
       (s.to * zoom) / beat >= view.left &&
       (s.from * zoom) / beat < view.left + view.width - 64 &&
       (127 - s.pitch) * row + 28 + row >= view.top &&
@@ -250,7 +393,7 @@ export function EditableHarmony({
   if (!primary) return <div className="text-xs text-amber-200">{copy("rackHint")}</div>;
   return (
     <div className="harmony-editor" title={copy("singAgain")} aria-label={copy("harmony")} role="group">
-      {mismatch && h && <MapParts key={owner} {...{ pad, lineup, h, onCommit, language }} />}
+      {mismatch && <MapParts key={owner} {...{ pad, lineup, h, onCommit, language }} />}
       <div className="harmony-bar">
         <button
           title={copy("partTools")}
@@ -264,17 +407,23 @@ export function EditableHarmony({
         <select
           className="harmony-select"
           style={compact ? { display: "block" } : undefined}
-          value={primary}
+          value={JSON.stringify([primary, member])}
           aria-label={copy("part")}
-          onChange={(e) => choose(e.target.value)}
+          onChange={(e) => {
+            const [id, m] = JSON.parse(e.target.value);
+            choose(id, m);
+          }}
         >
-          {ids.map((id, i) =>
-            i ? (
-              <option key={id} value={id}>
-                {name(i)}
-              </option>
-            ) : null,
-          )}
+          {ids.map((id, i) => (
+            <optgroup key={id} label={name(i)}>
+              {i > 0 && <option value={JSON.stringify([id, null])}>{name(i)}</option>}
+              {rows[i].map((m) => (
+                <option key={m.id} value={JSON.stringify([id, m.id])}>
+                  {name(i)} · {copy("individual")} {m.number}
+                </option>
+              ))}
+            </optgroup>
+          ))}
         </select>
         {!compact &&
           ids.map((id, i) => {
@@ -284,11 +433,17 @@ export function EditableHarmony({
             return (
               <div key={id} className="harmony-strip" style={{ borderColor: color(i) }}>
                 <button
+                  aria-label={copy("expandSingers") + " " + name(i)}
+                  aria-expanded={expanded === id}
+                  onClick={() => expand(expanded === id ? "" : id)}
+                >
+                  {expanded === id ? "▾" : "▸"}
+                </button>
+                <button
                   style={{ color: color(i) }}
                   title={title}
-                  aria-pressed={id === primary}
-                  disabled={!i}
-                  onClick={() => choose(id)}
+                  aria-pressed={id === primary && !member}
+                  onClick={() => choose(id, i ? undefined : rows[0][0].id)}
                 >
                   {name(i)} · {new Set(banks).size > 1 ? copy("mixed") : banks[0]} ×{banks.length}
                 </button>
@@ -318,6 +473,7 @@ export function EditableHarmony({
                   aria-label={copy("soloPiano") + " " + name(i)}
                   onClick={() => {
                     piano.stop();
+                    soloOne("");
                     isolate(solo === id ? "" : id);
                   }}
                 >
@@ -347,10 +503,7 @@ export function EditableHarmony({
               </div>
             );
           })}
-        <button
-          disabled={!plan}
-          onClick={() => piano.listen(spans.filter((s) => s.phrase === (current?.phrase ?? 0) && audible(s)))}
-        >
+        <button disabled={!plan} onClick={audition}>
           <Volume2 />
           {copy("listenParts")}
         </button>
@@ -358,23 +511,204 @@ export function EditableHarmony({
           disabled={!current}
           title={copy("listenSelection")}
           aria-label={copy("listenSelection")}
-          onClick={() => piano.listen(picked.filter(audible))}
+          onClick={() => piano.listen(picked)}
         >
           ▶
         </button>
         <button aria-label={copy("stopPreview")} onClick={piano.stop}>
           <Square />
         </button>
+        {plan?.passes?.length ? (
+          <small>
+            {copy("takes")} · {plan.passes[current?.phrase ?? 0]}
+          </small>
+        ) : null}
         <button title={copy("layerHelp")} onClick={() => report(error ? "" : copy("layerHelp"))}>
           ?
         </button>
       </div>
+      {!compact &&
+        rows.map(
+          (group, i) =>
+            expanded === ids[i] && (
+              <div className="harmony-bar member-group" key={ids[i]}>
+                {!!i && (
+                  <button aria-pressed={primary === ids[i] && !member} onClick={() => choose(ids[i])}>
+                    {copy("sharedLine")}
+                  </button>
+                )}
+                {group.map((m) => {
+                  const edits = byMember.get(m.id) ?? [];
+                  const state = edits.some((s) => s.ownTiming)
+                    ? "privateTiming"
+                    : edits.some((s) => s.manual)
+                      ? "privatePitch"
+                      : "inherited";
+                  const title = name(i) + " · " + copy("individual") + " " + m.number;
+                  const warning = edits.find((s) => s.warnings.length);
+                  return (
+                    <div key={m.id} className="harmony-strip" style={{ borderColor: color(i) }}>
+                      <button
+                        aria-label={title}
+                        aria-pressed={member === m.id}
+                        onClick={() => choose(m.partId, m.id)}
+                        title={warning ? warnings(warning) : title}
+                      >
+                        <b style={{ color: color(i) }}>
+                          {copy("individual")} {m.number}
+                        </b>{" "}
+                        {m.bank} · {copy(state)} {warning ? "⚠" : ""}
+                      </button>
+                      <button
+                        aria-label={copy("showPart") + " " + title}
+                        onClick={() => hideMember(toggle(hiddenMembers, m.id))}
+                      >
+                        {hiddenMembers.includes(m.id) ? <EyeOff /> : <Eye />}
+                      </button>
+                      <button
+                        aria-pressed={mutedMembers.includes(m.id)}
+                        aria-label={copy("mutePiano") + " " + title}
+                        onClick={() => {
+                          piano.stop();
+                          muteMember(toggle(mutedMembers, m.id));
+                        }}
+                      >
+                        M
+                      </button>
+                      <button
+                        aria-pressed={soloMember === m.id}
+                        aria-label={copy("soloPiano") + " " + title}
+                        onClick={() => {
+                          piano.stop();
+                          isolate("");
+                          soloOne(soloMember === m.id ? "" : m.id);
+                        }}
+                      >
+                        S
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+            ),
+        )}
+      {dormant.size > 0 && !mismatch && (
+        <details>
+          <summary>
+            {copy("inactivePart")} · {dormant.size}
+          </summary>
+          {h.parts.map((p, i) =>
+            p.memberIds?.map((id, j) =>
+              dormant.has(id) ? (
+                <span key={id}>
+                  {p.label ?? (i ? copy("part") + " " + (i + 1) : copy("melody"))} · {copy("individual")}{" "}
+                  {j + 1}{" "}
+                </span>
+              ) : null,
+            ),
+          )}
+        </details>
+      )}
+      {singer && (
+        <div className="harmony-bar">
+          <b style={{ color: color(ids.indexOf(primary)) }}>
+            {name(ids.indexOf(primary))} › {copy("individual")} {singer.number} · {singer.bank}
+          </b>
+          <select value={show} aria-label={copy("showPart")} onChange={(e) => setShow(e.target.value)}>
+            {(["justMember", "withPart", "viewAll"] as const).map((k) => (
+              <option key={k} value={k}>
+                {copy(k)}
+              </option>
+            ))}
+          </select>
+          <button
+            disabled={!part.length}
+            onClick={() =>
+              piano.listen([...shared, ...part].filter((s) => s.phrase === (current?.phrase ?? 0)))
+            }
+          >
+            {copy("compareLine")}
+          </button>
+          <button
+            disabled={!ready || !picked.some((s) => s.ownTiming)}
+            onClick={() => {
+              if (window.confirm(copy("followWarn"))) apply("follow");
+            }}
+          >
+            {copy("followTiming")}
+          </button>
+          <button disabled={!ready} onClick={() => apply("reset")}>
+            {copy("followPart")}
+          </button>
+          <button
+            disabled={!ready || activeRow.length < 2 || plan?.provisional}
+            aria-pressed={copying}
+            onClick={() => setCopying(!copying)}
+          >
+            {copy("copyMember")}
+          </button>
+          {primary !== ids[0] && (
+            <button disabled={!ready || plan?.provisional} onClick={() => transfer([undefined])}>
+              {copy("promote")}
+            </button>
+          )}
+        </div>
+      )}
+      {member && copying && (
+        <div className="harmony-bar">
+          {activeRow
+            .filter((m) => m.id !== member)
+            .map((m) => (
+              <button
+                key={m.id}
+                aria-pressed={recipients.includes(m.id)}
+                onClick={() => setRecipients(toggle(recipients, m.id))}
+              >
+                {copy("individual")} {m.number}
+              </button>
+            ))}
+          <button disabled={!recipients.length || !ready} onClick={() => transfer(recipients)}>
+            {copy("copyMember")}
+          </button>
+          <button onClick={() => setCopying(false)}>{copy("cancel")}</button>
+        </div>
+      )}
+      {pending && pending.pad === pad && pending.plan === plan && (
+        <div role="alert" className="harmony-bar text-amber-200">
+          {copy("conflict")} · {pending.error.members.size}
+          {h.parts.map((p, i) =>
+            p.memberIds?.map((id, j) => {
+              const pitches = pending.error.members.get(id);
+              if (!pitches) return null;
+              return (
+                <span key={id}>
+                  {p.label ?? (i ? copy("part") + " " + (i + 1) : copy("melody"))} · {copy("individual")}{" "}
+                  {j + 1} {dormant.has(id) && "(" + copy("inactivePart") + ")"} ·{" "}
+                  {Array.from(pitches, scorePitchLabel).join(", ")}
+                </span>
+              );
+            }),
+          )}
+          {(["preserve", "first", "last", "inherit"] as const).map((r) => (
+            <button
+              key={r}
+              disabled={pending.error.locked && r !== "preserve"}
+              onClick={() => pending.run(r)}
+            >
+              {copy(r)}
+            </button>
+          ))}
+          <button onClick={() => request(undefined)}>{copy("cancel")}</button>
+        </div>
+      )}
       <div className="harmony-bar">
         {current && (
           <b style={{ color: color(ids.indexOf(primary)) }}>
             {scorePitchLabel(current.pitch + delta)}
             {current.soundingPitch !== undefined && " → " + scorePitchLabel(current.soundingPitch)} ·{" "}
-            {current.locked ? copy("lockedState") : copy(current.manual ? "changedPitch" : "generated")}
+            {current.locked
+              ? copy("lockedState")
+              : copy(current.manual ? "changedPitch" : member ? "inherited" : "generated")}
             {picked.length > 1 ? " ×" + picked.length : ""}
           </b>
         )}
@@ -410,7 +744,10 @@ export function EditableHarmony({
             {n}
           </button>
         ))}
-        <button disabled={!ready || cursor === undefined || picked.length !== 1} onClick={() => edge(cursor!)}>
+        <button
+          disabled={!ready || cursor === undefined || picked.length !== 1}
+          onClick={() => edge(cursor!)}
+        >
           {copy("cutHere")}
         </button>
         {current?.start[0] > 0 && picked.length === 1 && (
@@ -442,16 +779,23 @@ export function EditableHarmony({
           {copy(current?.locked ? "unprotect" : "protect")}
         </button>
         <button disabled={!ready} onClick={() => apply("automatic")}>
-          {copy("clearPitch")}
+          {copy(member ? "inheritPitch" : "clearPitch")}
         </button>
         <button
           disabled={!part.length || plan?.provisional || mismatch || short}
           onClick={() => {
-            if (window.confirm(copy("freezePart") + " · " + new Set(part.map((s) => s.noteId)).size + "?"))
-              apply("lock", part);
+            if (
+              window.confirm(
+                copy(member ? "freezeSinger" : "freezePart") +
+                  " · " +
+                  new Set(part.map((s) => s.noteId)).size +
+                  "?",
+              )
+            )
+              apply(member ? "freeze" : "lock", part);
           }}
         >
-          {copy("freezePart")}
+          {copy(member ? "freezeSinger" : "freezePart")}
         </button>
         {h?.reference && (
           <button
@@ -467,7 +811,7 @@ export function EditableHarmony({
           </button>
         )}
         <button disabled={!part.length || mismatch} onClick={() => apply("reset", part)}>
-          {copy("clearPart")}
+          {copy(member ? "resetSinger" : "clearPart")}
         </button>
       </div>
       <div role="status" className="text-amber-200">
@@ -509,14 +853,19 @@ export function EditableHarmony({
                 piano.stop();
                 select([]);
               } else if (e.key === "]") {
-                const next = ids[ids.indexOf(primary) + 1] ?? ids[1];
-                choose(next);
-                const same = spans.find(
+                const sequence = rows.flatMap((group, i) => [
+                  ...(i ? [{ partId: ids[i], id: undefined }] : []),
+                  ...group,
+                ]);
+                const next =
+                  sequence[
+                    (sequence.findIndex((m) => m.partId === primary && m.id === member) + 1) % sequence.length
+                  ];
+                choose(next.partId, next.id);
+                const source = spans.filter((s) => s.partId === next.partId);
+                const same = (next.id ? memberLine(next, source) : source).find(
                   (s) =>
-                    s.partId === next &&
-                    s.noteId === current?.noteId &&
-                    s.from <= current.from &&
-                    s.to > current.from,
+                    current && s.noteId === current.noteId && s.from <= current.from && s.to > current.from,
                 );
                 if (same) select([spanKey(same)]);
               } else return;
@@ -524,20 +873,29 @@ export function EditableHarmony({
             }}
           >
             {visible
-              .sort((a, b) => Number(a.partId === primary) - Number(b.partId === primary))
+              .sort((a, b) => Number(activeSpan(a)) - Number(activeSpan(b)))
               .map((s) => {
                 const i = ids.indexOf(s.partId),
                   key = spanKey(s),
                   chosen = selected.has(key),
-                  active = s.partId === primary;
+                  active = activeSpan(s);
                 const pitch = s.pitch + (chosen ? delta : 0);
                 const x = 64 + (s.from * zoom) / beat,
                   w = Math.max(2, ((s.to - s.from) * zoom) / beat - 1),
                   y = (127 - pitch) * row + 29;
                 const title = [
                   name(i),
+                  s.memberId ? copy("individual") + " " + (live[i].memberIds!.indexOf(s.memberId) + 1) : "",
                   scorePitchLabel(pitch),
-                  copy(s.locked ? "lockedState" : s.manual ? "changedPitch" : "generated"),
+                  copy(
+                    s.locked
+                      ? "lockedState"
+                      : s.manual
+                        ? "changedPitch"
+                        : s.memberId
+                          ? "inherited"
+                          : "generated",
+                  ),
                   warnings(s),
                 ]
                   .filter(Boolean)
@@ -546,11 +904,13 @@ export function EditableHarmony({
                   <g
                     key={key}
                     data-harmony={s.partId}
+                    data-member={s.memberId}
                     data-segment={key}
                     role="button"
                     tabIndex={active ? 0 : -1}
                     aria-label={title}
-                    opacity={active ? 1 : 0.55}
+                    opacity={active ? (s.memberId && !s.manual ? 0.82 : 1) : member ? 0.34 : 0.55}
+                    pointerEvents={member && !active ? "none" : undefined}
                     onPointerDown={(e) => press(e, s)}
                     onPointerMove={(e) => drag(e, s)}
                     onPointerUp={release}
@@ -571,6 +931,7 @@ export function EditableHarmony({
                       stroke={chosen ? "white" : s.warnings.length ? "#f43f5e" : "#0f172a"}
                       strokeWidth={chosen ? 2.5 : 1}
                       strokeDasharray={s.manual ? undefined : "4 2"}
+                      fillOpacity={s.memberId && !s.manual ? 0.78 : 1}
                       style={{ cursor: s.locked ? "pointer" : "ns-resize" }}
                     />
                     {w > 28 && (
@@ -583,7 +944,7 @@ export function EditableHarmony({
                         fill="#0f172a"
                       >
                         {scorePitchLabel(pitch)}
-                        {w > 44 && (s.locked ? " ◆" : s.manual ? " •" : "")}
+                        {w > 44 && (s.locked ? " ◆" : s.ownTiming ? " ∕" : s.manual ? " •" : "")}
                         {w > 54 && s.warnings.length > 0 ? " !" : ""}
                       </text>
                     )}
@@ -632,15 +993,30 @@ function MapParts({
   const [mapping, setMapping] = useState(new Map<string, string>());
   const stored = pad.vocals!.harmonyEdits!;
   const old = Array.from(new Set(stored.edits.map((e) => e.target.partId)));
-  const targets = h.parts.map(partKey).slice(1);
+  const targets = h.parts.map(partKey);
+  const [members, mapMembers] = useState(new Map<string, string>());
+  const sources = new Map<string, string>();
+  for (const { target } of stored.edits)
+    if (target.kind === "member") sources.set(target.memberId, target.partId);
+  const destinations = (part: string) => h.parts.find((p) => p.partId === mapping.get(part))?.memberIds ?? [];
+  const options = (source: string) =>
+    stored.edits.some((e) => e.target.kind === "part" && e.target.partId === source)
+      ? targets.slice(1)
+      : targets;
   const valid =
-    old.every((id) => targets.includes(mapping.get(id) ?? "")) &&
+    Array.from(sources).every(([m, p]) => destinations(p).includes(members.get(m) ?? "")) &&
+    new Set(members.values()).size === sources.size &&
+    old.every((id) => options(id).includes(mapping.get(id) ?? "")) &&
     new Set(old.map((id) => mapping.get(id))).size === old.length;
   function adopt() {
     if (!valid) return;
     const edits = stored.edits.map((e) => ({
       ...e,
-      target: { ...e.target, partId: mapping.get(e.target.partId)! },
+      target: {
+        ...e.target,
+        partId: mapping.get(e.target.partId)!,
+        ...(e.target.kind === "member" ? { memberId: members.get(e.target.memberId)! } : {}),
+      },
     }));
     const lyrics = { ...pad.vocals, harmonyEdits: { ...stored, lineupId: lineup, edits } };
     onCommit({ ...pad, ...readVocals(lyrics, pad.notes) });
@@ -655,9 +1031,26 @@ function MapParts({
             onChange={(e) => setMapping(new Map(mapping).set(source, e.target.value))}
           >
             <option value="">—</option>
-            {targets.map((id, i) => (
+            {options(source).map((id) => (
               <option key={id} value={id}>
-                {h.parts[i + 1].label ?? copy("part") + " " + (i + 2)}
+                {h.parts[targets.indexOf(id)].label ??
+                  (id === targets[0] ? copy("melody") : copy("part") + " " + (targets.indexOf(id) + 1))}
+              </option>
+            ))}
+          </select>
+        </label>
+      ))}
+      {Array.from(sources).map(([m, p]) => (
+        <label key={m}>
+          {m} →{" "}
+          <select
+            value={members.get(m) ?? ""}
+            onChange={(e) => mapMembers(new Map(members).set(m, e.target.value))}
+          >
+            <option value="">—</option>
+            {destinations(p).map((id, i) => (
+              <option key={id} value={id}>
+                {copy("individual")} {i + 1}
               </option>
             ))}
           </select>

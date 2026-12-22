@@ -13,7 +13,7 @@ import numpy as np
 
 from backend.app.models.export import OFFLINE_CSD_EXPORT_MAX_MIDI_EVENTS as MAX_EVENTS
 from backend.app.models.singer import active_singer, input_key, neural_count, require, take_manifest
-from backend.app.services.singer_layers import edit_index, needs_guide
+from backend.app.services.singer_layers import edit_index, musical_layout, needs_guide
 from backend.app.services.compiler_mixer import OUTPUT, ResolvedMixerGraph, _reachable, open_mixer_routes
 from backend.app.services.compiler_singer import has_singer
 from backend.app.services.singer_assets import selection
@@ -206,7 +206,7 @@ class SingerTimeline:
                 # including windows after the last word, need no installation.
                 settings = active_singer(binding.singer or {})
                 lyric = self.lyrics[token]
-                edits = edit_index(settings["harmony"], lyric.vocals, track.instrument_id) if "harmony" in settings else {}
+                edits = edit_index(musical_layout(binding.singer or {}, track.instrument_id), lyric.vocals, track.instrument_id)
                 groups = [
                     g
                     for g in phrase_groups(span.pad, lyric.vocals, self.tempo, edits=edits)
@@ -229,7 +229,7 @@ class SingerTimeline:
                 plans[token] = [
                     (input_key(p.plan), p, profiles)
                     for p in plan_score_section(
-                        track, self.lyrics[token], span.pad, self.tempo, profiles, settings, groups=groups,
+                        track, self.lyrics[token], span.pad, self.tempo, profiles, binding.singer or {}, groups=groups,
                         original=self.active[span.track].pads[self.lyrics[token].pad_index], pair=self.offsets[token],
                         guide=guides[token],
                     )

@@ -15,6 +15,8 @@ Choose a harmony preset in the Singer rack, then open **Harmony** next to **Lyri
 
 Use **Piano · phrase** to check the blend. **M** and **S** affect piano preview only. Prepare vocals to hear the singers. Reducing the singer count keeps the unused parts for later.
 
+Expand a part in **Harmony** and choose a singer, including a melody or Unison singer. A pitch edit overrides just that segment. Splitting or moving a boundary gives this singer an independent rhythm inside the melody note. **Inherit pitch** keeps that rhythm. **Reset to part** restores the shared note. **Singer priority** in the rack controls who stays active when you reduce the choir.
+
 ## Draw, select and edit
 
 - Draw: drag empty space to create a note. Drag a note to move it; drag either edge to resize it. These gestures snap to the selected subdivision. Changing subdivision leaves existing notes in place.
@@ -49,6 +51,8 @@ Ein Doppelklick hängt eine Viertelnote mit Anschlagstärke 100 an das bearbeite
 Wähle eine Harmonie im Singer-Rack und öffne **Harmonie** neben **Liedtext**. Wähle eine Stimme und ziehe die Töne. Mit Umschalt-Klick wählst du mehrere aus. **2**, **3** oder **4** teilen einen Begleitton auf demselben Vokal. Ziehe eine innere Grenze oder gib einen Bruchteil der Melodienote ein. **Sperren** schützt Ton und Grenzen. **Stimme fixieren** sperrt die ganze Linie. **Erzeugen** erhält Änderungen. Mit **Automatisch setzen** setzt du ungesperrte Töne zurück.
 
 Höre mit **Klavier · Phrase** vor. **M** und **S** betreffen nur die Klaviervorschau. Bereite den Gesang erneut vor. Eine kleinere Sängerzahl behält die übrigen Stimmen für später.
+
+Klappe eine Stimme auf und wähle einen Sänger, auch bei Melodie oder Unisono. Eine Tonhöhenänderung gilt nur für das gewählte Segment. Teilen oder Verschieben einer Grenze erzeugt einen eigenen Rhythmus innerhalb der Melodienote. **Tonhöhe übernehmen** behält diesen Rhythmus. **Auf Stimme zurücksetzen** stellt die gemeinsame Note wieder her. Die **Sängerpriorität** im Rack bestimmt, wer bei kleinerem Chor aktiv bleibt.
 
 ## Zeichnen, auswählen und bearbeiten
 
@@ -85,6 +89,8 @@ Choisissez une harmonie dans le rack Singer puis ouvrez **Harmonie** près de **
 
 Écoutez avec **Piano · phrase**. **M** et **S** ne concernent que le piano. Préparez le chant pour entendre les voix. Réduire le nombre de chanteurs conserve les parties inutilisées.
 
+Dépliez une partie et choisissez un choriste, y compris pour la mélodie ou l’unisson. Modifier la hauteur ne change que le segment choisi. Diviser la note ou déplacer un bord crée un rythme individuel. **Hériter de la hauteur** conserve ce rythme. **Reprendre la partie** rétablit la note commune. La **Priorité des choristes** détermine qui reste actif si vous réduisez le chœur.
+
 ## Dessiner, sélectionner et modifier
 
 - Dessiner : glissez dans le vide pour créer une note. Déplacez une note ou tirez l’un de ses bords pour modifier sa durée. Ces gestes suivent la subdivision choisie ; changer celle-ci ne déplace pas les notes existantes.
@@ -119,6 +125,8 @@ Haz doble clic en una tecla para añadir una negra con velocidad 100 al pad que 
 Elige una armonía en el rack de Singer y abre **Armonía** junto a **Letra**. Elige una parte y arrastra las notas. Mayús-clic selecciona varias. **2**, **3** o **4** dividen una nota de acompañamiento sobre la misma vocal. Arrastra un límite interno o introduce una fracción de la nota de la melodía. **Bloquear** protege el tono y los límites. **Fijar parte** bloquea toda la línea. **Generar** conserva los cambios. Usa **Restablecer a automático** para las notas sin bloquear.
 
 Escucha con **Piano · frase**. **M** y **S** solo afectan al piano. Prepara las voces para escuchar el canto. Reducir el número de cantantes conserva las partes inactivas.
+
+Despliega una parte y elige un cantante, incluso en la melodía o al unísono. El cambio de altura afecta solo al segmento elegido. Dividir o mover un borde crea un ritmo propio. **Heredar altura** conserva ese ritmo. **Volver a la parte** recupera la nota compartida. La **Prioridad de cantantes** determina quién sigue activo al reducir el coro.
 
 ## Dibujar, seleccionar y editar
 

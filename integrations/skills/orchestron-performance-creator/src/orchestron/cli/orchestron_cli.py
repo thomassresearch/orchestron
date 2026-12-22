@@ -1758,13 +1758,15 @@ def normalize_performance_config(
     patches: list[dict[str, Any]],
     *, reconcile_mappings: bool = True,
 ) -> dict[str, Any]:
-    if config.get("version", 1) not in range(1, 43):
+    if config.get("version", 1) not in range(1, 44):
         raise OrchestronCliError("unsupported_version", "Unsupported performance version.")
-    from orchestron.singer import editable_harmony, singer_features
+    from orchestron.singer import editable_harmony, member_harmony, singer_features
     try:
-        if editable_harmony(config) and config.get("version") != 42:
+        if member_harmony(config) and config.get("version") != 43:
+            raise ValueError("Individual singers require performance v43")
+        if editable_harmony(config) and config.get("version") not in (42, 43):
             raise ValueError("Editable Singer harmonies require performance v42")
-        if singer_features(config) and config.get("version") not in (41, 42):
+        if singer_features(config) and config.get("version") not in (41, 42, 43):
             raise ValueError("singer_format requires performance v41")
     except ValueError as exc:
         raise OrchestronCliError("invalid_singer", str(exc)) from exc

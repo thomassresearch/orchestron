@@ -1,0 +1,6 @@
+[
+  {"target":{"kind":"member","partId":"part-1","memberId":"part-1-2"},"noteId":"a",
+   "overrides":[{"segmentId":"u2","pitch":69,"locked":true}]},
+  {"target":{"kind":"member","partId":"part-1","memberId":"part-1-3"},"noteId":"a",
+   "segments":[{"id":"one","start":[0,1]},{"id":"two","start":[1,3],"pitch":71},{"id":"three","start":[2,3]}]}
+]

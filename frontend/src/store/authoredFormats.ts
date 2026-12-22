@@ -6,14 +6,23 @@ import { hasMixerMidi } from "../lib/audioRouting";
 import { hasSampleMaps } from "../lib/samplePlayer";
 
 // Index by clip version, with slot zero reserved for an ordinary non-clip workspace.
-const performanceVersions = [22, 23, 24, 25, 26, 28, 30, 31, 32, 33, 34, 35, 36, 41, 42] as const;
-const recoveryVersions = [4, 5, 6, 7, 8, 10, 12, 13, 14, 15, 16, 17, 18, 23, 24] as const;
+const performanceVersions = [22, 23, 24, 25, 26, 28, 30, 31, 32, 33, 34, 35, 36, 41, 42, 43] as const;
+const recoveryVersions = [4, 5, 6, 7, 8, 10, 12, 13, 14, 15, 16, 17, 18, 23, 24, 25] as const;
 
 function gateTrack(track: SequencerState["controllerSequencers"][number]) {
   return track.controllerMode === "gate" || track.gatePercent !== undefined ||
     track.pads?.some(pad => pad.gateSteps !== undefined);
 }
 
+function hasMembers(obj:unknown):boolean{
+  if(!obj || typeof obj!=="object")return false;
+  if(Array.isArray(obj))return obj.some(hasMembers);
+  const row=obj as Record<string,unknown>;
+  return ("lineupId" in row && (("edits" in row && row.version===2) || (Array.isArray(row.parts)&&row.parts.length===1))) ||
+    "memberOrder" in row || (row.kind==="member" && "memberId" in row) ||
+    (Array.isArray(row.path)&&row.path.includes("harmonyEdits")&&row.path.includes("version")) ||
+    Object.entries(row).some(([k,v])=>!["steps","notes","keypoints","words","expression","singerTakes","patch"].includes(k)&&hasMembers(v));
+}
 function hasEdits(obj:unknown):boolean{
   if(!obj || typeof obj!=="object") return false;
   if(Array.isArray(obj))return obj.some(hasEdits);
@@ -25,6 +34,7 @@ function hasEdits(obj:unknown):boolean{
 export function authoredFormatVersions(sequencer: SequencerState, instruments: Partial<SequencerInstrumentBinding>[], mixer?: MixerState, history?: unknown) {
   const mixerMidi = { performance: 38, recovery: 20 } as const;
   let editable=hasEdits(history);
+  let members=hasMembers(history);
   let singer = singerHistory(history) || sequencer.singerTakes !== undefined || instruments.some(b => b.singer !== undefined) ||
     sequencer.scoreTracks?.some(t => t.pads.some(p => p.vocals !== undefined));
   let effects = instruments.some(usesEffectMidi);
@@ -33,6 +43,7 @@ export function authoredFormatVersions(sequencer: SequencerState, instruments: P
   let gate = sequencer.controllerSequencers.some(gateTrack);
   let clip: number = sequencer.clipArrangement?.version ?? 0;
   for (const entry of sequencer.clipHistory?.entries ?? []) {
+    members ||= hasMembers(entry.deviceChange)||hasMembers(entry.instrumentDeletion)||hasMembers(entry.material);
     editable ||= hasEdits(entry.deviceChange)||hasEdits(entry.instrumentDeletion)||hasEdits(entry.material);
     singer ||= singerHistory(entry.deviceChange) || singerHistory(entry.instrumentDeletion) || singerHistory(entry.material);
     effects ||= !!entry.instrumentDeletion?.rack?.bindings?.some(item => usesEffectMidi(item.binding)) ||
@@ -52,12 +63,14 @@ export function authoredFormatVersions(sequencer: SequencerState, instruments: P
     const changes = entry.changes;
     if (!changes) {
       const legacy = entry as { before?: { version: number }; after?: { version: number } };
+      members ||= hasMembers(legacy.before)||hasMembers(legacy.after);
       editable ||= hasEdits(legacy.before)||hasEdits(legacy.after);
       singer ||= singerHistory(legacy.before) || singerHistory(legacy.after);
       clip = Math.max(clip, legacy.before?.version ?? 0, legacy.after?.version ?? 0);
       continue;
     }
     for (const change of changes) {
+      members ||= hasMembers(change);
       editable ||= hasEdits(change);
       singer ||= singerHistory(change);
       if (change.path[0] === "clipGroups") clip = Math.max(clip, 8);
@@ -68,6 +81,9 @@ export function authoredFormatVersions(sequencer: SequencerState, instruments: P
       }
     }
   }
+  if(clip>=15 || members ||
+    instruments.some(b=>hasMembers(b.singer?.harmony)) ||
+    sequencer.scoreTracks?.some(t=>t.pads.some(p=>p.vocals?.harmonyEdits?.version===2))) return {performance:43,recovery:25} as const;
   if(clip>=14 || instruments.some(b=>b.singer?.harmony?.version===2) ||
     sequencer.scoreTracks?.some(t=>t.pads.some(p=>p.vocals?.harmonyEdits)) ||
     editable) return {performance:42,recovery:24} as const;
@@ -84,7 +100,7 @@ export function authoredFormatVersions(sequencer: SequencerState, instruments: P
 
 const features: Record<number, string> = {
   31: "Instrument lanes", 32: "Clip groups", 33: "Overlapping clip groups", 34: "Finite placements",
-  35: "ARP routing", 36: "Content mute", 37: "Gate Mode", 38: "Mixer MIDI", 39: "No startup reset", 40: "Effect MIDI", 41: "Singer",42:"Editable Singer harmony"
+  35: "ARP routing", 36: "Content mute", 37: "Gate Mode", 38: "Mixer MIDI", 39: "No startup reset", 40: "Effect MIDI", 41: "Singer",42:"Editable Singer harmony",43:"Individual singers"
 };
 
 export function checkAuthoredVersion(kind: "performance" | "recovery", version: number,

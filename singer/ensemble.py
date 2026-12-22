@@ -6,7 +6,7 @@ from time import perf_counter
 
 import numpy as np
 
-from backend.app.models.singer import bank_plans, input_key, neural_count, section_passes
+from backend.app.models.singer import bank_plans, input_key, neural_count, section_sources
 
 
 def assignments(plan):
@@ -20,16 +20,15 @@ def assignments(plan):
         yield sources[(i // banks) % len(sources)]
 
 
-def sources(group):
-    """One neural pass per source, with doubles local to a section and bank."""
+def render_sources(group):
     for index, section in enumerate(group["sections"]):
-        banks = section["banks"]
-        limit = section_passes(group["mode"], banks)
-        # The mixed allocation cycles through all banks before repeating.
-        for member, bank in enumerate(banks[:limit]):
-            peers = [j for j, b in enumerate(banks) if b == bank]
-            originals = [j for j in peers if j < limit]
-            yield index, bank, member, peers[originals.index(member)::len(originals)]
+        for bank, member, peers, line in section_sources(group["mode"], section):
+            yield index, bank, member, peers, line
+
+
+def sources(group):
+    for index, bank, member, peers, _ in render_sources(group):
+        yield index, bank, member, peers
 
 
 def variation(part, group, i):
@@ -71,15 +70,15 @@ class Ensemble:
         g = plan["ensemble"]
         sections = g.get("sections")
         if sections:
-            index, bank, member, targets = list(sources(g))[i]
+            index, bank, member, targets, line = list(render_sources(g))[i]
             section = sections[index]
             count = len(section["banks"])
             base = bank_plans(plan)[bank]
-            part = dict(base, notes=[dict(n, pitch=p) for n, p in zip(base["notes"], section["pitches"], strict=True)])
-            if "cuts" in section:
-                part["cuts"] = section["cuts"]
+            part = dict(base, notes=[dict(n, pitch=p) for n, p in zip(base["notes"], line["pitches"], strict=True)])
+            if "cuts" in line:
+                part["cuts"] = line["cuts"]
             level = section["levelDb"]
-            identity = [index, member]
+            identity = [index, member] if len(sections) > 1 else member
         else:
             bank = i % len(g["voices"])
             part = bank_plans(plan)[bank]
@@ -110,7 +109,7 @@ class Ensemble:
         members = 0
         for j in targets:
             members += 1
-            settings = variation(part, g, [index, j] if sections else j)
+            settings = variation(part, g, [index, j] if sections and len(sections) > 1 else j)
             audio = samples if member == j else doubled(samples, settings)
             # Symmetric equal-power field. Odd ensembles retain a centre voice.
             position = (j / (count - 1) - 0.5) * 1.6 if count > 1 else 0

@@ -503,3 +503,20 @@ it("tags selected Score definitions by ID across clip reordering and removes del
   expect(payload()).toBeNull();
   expect(config().pads[0].pattern_id).toBeUndefined();
 });
+
+it("promotes a unison member to a melody-only lineup without changing the rack draft",()=>{
+  const {sequencer,instruments}=load();
+  const source=sequencer.scoreTracks[0].pads[0];
+  const rack=instruments[0].singer!;
+  delete rack.harmony;
+  const harmonyEdits={version:2,lineupId:"lead",edits:[{target:{kind:"member",partId:"part-0",memberId:"part-0-0"},noteId:"n0",overrides:[{segmentId:"whole",pitch:67}]}]};
+  source.vocals=readVocals({...source.vocals,harmonyEdits},source.notes).vocals;
+  const saved=buildSequencerConfigSnapshot(sequencer,instruments);
+  expect(saved.version).toBe(43);
+  expect(rack.harmony).toBeUndefined();
+  expect(saved.instruments[0].singer?.harmony?.parts).toHaveLength(1);
+  const reopened=parseSequencerConfigSnapshot(JSON.parse(JSON.stringify(saved)),patches,null);
+  expect(reopened.sequencer.scoreTracks[0].pads[0].vocals?.harmonyEdits).toEqual(harmonyEdits);
+  expect(buildPersistedAppStateSnapshot({...useAppStore.getState(),sequencer,sequencerInstruments:instruments}).version).toBe(25);
+  expect(authoredFormatVersions(load().sequencer,[],undefined,[{before:{harmonyEdits}}])).toEqual({performance:43,recovery:25});
+});

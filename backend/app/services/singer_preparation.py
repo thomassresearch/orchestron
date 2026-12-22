@@ -174,6 +174,10 @@ class SingerPreparation:
         self._current(work)
         client = self.client
         health = client.health()
+        plan = work.body["plan"]
+        sections = plan.get("ensemble", {}).get("sections", ())
+        if ("cuts" in plan or any("variants" in s for s in sections)) and health.get("harmonyMembers") != 1:
+            raise RendererError("harmony_renderer_update_required")
         if "sections" in work.body["plan"].get("ensemble", {}) and health.get("harmony") != 1:
             raise RendererError("harmony_renderer_update_required")
         if any("cuts" in s for s in work.body["plan"].get("ensemble", {}).get("sections", ())) \

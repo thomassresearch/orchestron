@@ -86,7 +86,7 @@ def test_intersection_with_syllables_and_subframe_rejection():
         plan(track, settings, engines)
 
 
-def test_dormant_lineup_and_reserved_member_contract():
+def test_dormant_lineup_and_legacy_member_rejection():
     track = held()
     settings, _ = config(12, dedicated=[1, 0, 2])
     h = settings["harmony"]
@@ -108,7 +108,7 @@ def test_dormant_lineup_and_reserved_member_contract():
     private["overrides"] = [dict(segmentId="u2", pitch=69)]
     harmony_edits(future, {"a"}, allow_members=True)
     with pytest.raises(ValueError):
-        harmony_edits(future, {"a"})
+        harmony_edits(future, {"a"}, allow_members=False)
     for count in [6, 3, 2, 1, 3, 12]:
         settings.update(count=count, mode="solo" if count == 1 else "doubled")
         active = active_singer(singer_config(settings))
@@ -192,3 +192,144 @@ def test_short_cut_is_repairable_and_manual_crossing_stays_at_source_pitch():
     high = [s for s in response["spans"] if s["partId"] == "part-1"]
     assert high[0]["pitch"] == 52 and "crossing" in high[0]["warnings"]
     assert "short" in high[1]["warnings"] and high[1]["locked"]
+
+
+def member_track():
+    track = held()
+    edits = track.pads[0].vocals["harmonyEdits"]
+    edits["version"] = 2
+    edits["edits"].extend(json.loads((Path(__file__).parent / "fixtures/singer/members.json").read_text()))
+    return track
+
+
+@pytest.mark.parametrize("mode,passes", [("doubled", 5), ("hybrid", 12), ("independent", 12)])
+def test_private_singers_within_shared_section(mode, passes, tmp_path):
+    from backend.app.models.singer import neural_count
+
+    settings, engines = config(12, dedicated=[0, 1, 2])
+    settings["mode"] = mode
+    track = member_track()
+    p = plan(track, settings, engines)
+    high = p["ensemble"]["sections"][1]
+    assert neural_count(p) == passes
+    a, b = high["variants"]
+    t = p["notes"][0]["start"]
+    assert a["members"] == [2] and a["cuts"][0] == [0, t + 24000, 69]
+    assert b == dict(members=[3], pitches=[64], cuts=[[0, t + 32000, 71], [0, t + 64000, 67]])
+    _, result = render(p, Ensemble(engines), tmp_path / "members")
+    assert result["members"] == 12 and result["neural"] == passes
+    transposed = plan(track, settings, engines, (0, 2))
+    assert transposed["ensemble"]["sections"][1]["variants"][1]["cuts"][0][-1] == 73
+    b["members"] = [2]
+    with pytest.raises(ValueError, match="duplicate_member"):
+        validate_request(request(p), engines)
+    for count in (6, 3, 2, 1, 12):
+        cfg = deepcopy(settings)
+        h = cfg["harmony"]
+        ids = [f"part-{i}" for i in range(3)]
+        h.update(version=2, lineupId="lead", activationOrder=ids, enabledPartIds=ids)
+        for part, key in zip(h["parts"], ids, strict=True):
+            part.update(partId=key, memberIds=[key + f"-{i}" for i in range(4)])
+        cfg.update(count=count, mode="solo" if count == 1 else mode)
+        reduced = plan(track, cfg, engines)
+        if count < 12:
+            assert input_key(reduced) == input_key(plan(held(), cfg, engines))
+        else:
+            assert reduced["ensemble"]["sections"][1]["variants"][1]["members"] == [3]
+
+
+@pytest.mark.parametrize("size", [1, 4])
+def test_member_melody_unison_and_solo(size):
+    track = member_track()
+    data = track.pads[0].vocals["harmonyEdits"]
+    solo = data["edits"][-1]
+    solo["target"].update(partId="part-0", memberId="part-0-0")
+    data["edits"] = [solo]
+    settings, engines = config(4, banks=1)
+    del settings["harmony"]
+    settings.update(count=size, mode="doubled" if size > 1 else "solo")
+    p = plan(track, settings, engines)
+    validate_request(request(p), engines)
+    line = p if size == 1 else p["ensemble"]["sections"][0]["variants"][0]
+    assert [v[2] for v in line["cuts"]] == [71, 60]
+    assert p["notes"][0]["pitch"] == 60
+
+
+def test_private_member_priority_guide_coverage_and_dormant_ownership():
+    from backend.app.services.singer_layers import musical_layout
+
+    track = member_track()
+    settings, engines = config(6, dedicated=[0, 1, 2])
+    ids = [f"part-{i}" for i in range(3)]
+    h = settings["harmony"]
+    h.update(version=2, lineupId="lead", activationOrder=ids, enabledPartIds=ids,
+             reference=dict(trackId="gone", kind="score", interpretation="bass", padIndex=0))
+    for part, key in zip(h["parts"], ids, strict=True):
+        part.update(partId=key, memberIds=[key + f"-{i}" for i in range(4)])
+    upper = h["parts"][1]
+    order = upper["memberIds"]
+    upper["memberOrder"] = [order[3], order[2], order[0], order[1]]
+    assert musical_layout(singer_config(settings), "lead")["parts"][1]["slots"] == order[2:]
+    edits = track.pads[0].vocals["harmonyEdits"]["edits"]
+    del edits[0]["segments"][1]["pitch"]
+    del edits[0]["segments"][1]["locked"]
+    # The two active singers override the only generated pitch. Inactive slots
+    # must not require a deleted guide, or be counted as synthesis sources.
+    assert not needs_guide(settings, track, track.pads)
+    section = plan(track, settings, engines)["ensemble"]["sections"][1]
+    assert len(section["variants"]) == 2
+    upper.pop("memberOrder")
+    assert needs_guide(settings, track, track.pads)
+    assert "variants" not in plan(track, settings, engines)["ensemble"]["sections"][1]
+    edits[-1]["target"]["memberId"] = "part-2-1"
+    with pytest.raises(ValueError, match="missing_harmony_member"):
+        plan(track, settings, engines)
+
+
+@pytest.mark.parametrize("mode", ["doubled", "hybrid", "independent"])
+def test_full_choir_divisi_and_shared_variants(mode):
+    from backend.app.models.singer import neural_count
+    from singer.ensemble import sources
+
+    track = member_track()
+    layer = track.pads[0].vocals["harmonyEdits"]
+    settings, engines = config(32, banks=1)
+    settings.update(mode=mode)
+    del settings["harmony"]
+    layer["edits"] = [
+        dict(target=dict(kind="member", partId="part-0", memberId=f"part-0-{i}"), noteId="a",
+             overrides=[dict(segmentId="whole", pitch=47 + i)])
+        for i in range(32)
+    ]
+    p = plan(track, settings, engines)
+    validate_request(request(p), engines)
+    assert neural_count(p) == 32
+    assert sorted(x for *_, assigned in sources(p["ensemble"]) for x in assigned) == list(range(32))
+    for index, edit in enumerate(layer["edits"]):
+        edit["overrides"][0]["pitch"] = 60 + index % 2
+    mixed = plan(track, settings, engines)
+    assert neural_count(mixed) == {"doubled": 2, "hybrid": 4, "independent": 32}[mode]
+    for _, _, leader, peers in sources(mixed["ensemble"]):
+        assert all(slot % 2 == leader % 2 for slot in peers)
+
+
+def test_member_negotiation_precedes_synthesis_and_rejects_invalid_cuts():
+    from backend.app.services.singer_client import RendererError
+    from backend.app.services.singer_preparation import SingerPreparation
+
+    class SharedOnly:
+        def health(self):
+            return dict(harmony=1, harmonySubdivisions=1, epoch="old")
+
+    settings, engines = config(12, dedicated=[0, 1, 2])
+    p = plan(member_track(), settings, engines)
+    service = SingerPreparation(SharedOnly())
+    try:
+        with pytest.raises(RendererError, match="harmony_renderer_update_required"):
+            service.prepare("old", p).result(timeout=2)
+    finally:
+        service.close()
+    line = p["ensemble"]["sections"][1]["variants"][1]
+    line["cuts"][0][1] = p["notes"][0]["start"] + 1
+    with pytest.raises(ValueError, match="short_note"):
+        validate_request(request(p), engines)

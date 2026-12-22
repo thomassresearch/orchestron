@@ -12,21 +12,22 @@ export type HarmonyEdit<T extends PartTarget | MemberTarget = PartTarget> = {
   segments: HarmonySegment[];
 };
 export type HarmonyEdits = { version: 1; lineupId: string; edits: HarmonyEdit[] };
-// Phase 3 can override an inherited segment (including "whole") or replace
-// the timeline for a single member. Public readers still require edit v1.
+// A member owns either a sparse set of pitch overrides or a private timeline per note.
 export type InheritedPitchEdit = {
   target: MemberTarget;
   noteId: string;
   overrides: { segmentId: string; pitch: number; locked?: true }[];
 };
+export type EditRecord = HarmonyEdit<PartTarget | MemberTarget> | InheritedPitchEdit;
 export type MemberEdits = {
   version: 2;
   lineupId: string;
-  edits: (HarmonyEdit<PartTarget | MemberTarget> | InheritedPitchEdit)[];
+  edits: EditRecord[];
 };
 export type HarmonyPart = {
   partId?: string;
   memberIds?: string[];
+  memberOrder?: string[];
   label?: string;
   color?: string;
   interval: number;
@@ -112,7 +113,7 @@ export type PhraseCurve = {
   points: [number, number][];
 };
 export type Vocals = {
-  harmonyEdits?: HarmonyEdits;
+  harmonyEdits?: HarmonyEdits | MemberEdits;
   version: 1;
   language: "en" | "de";
   words: Word[];
@@ -175,18 +176,28 @@ export function pasteScoreNotes(
     if (syllables.length) v.words.push({ ...word, id: crypto.randomUUID(), syllables });
   }
   const layers = source.harmonyEdits;
-  if (layers)
+  if (layers) {
+    const pending: EditRecord[] = [];
+    const ids = new Map<string, string>();
+    const key = (edit: EditRecord, id: string) => JSON.stringify([edit.target.partId, edit.noteId, id]);
+    for (const edit of layers.edits)
+      if (edit.target.kind === "part" && "segments" in edit)
+        for (const s of edit.segments) ids.set(key(edit, s.id), crypto.randomUUID());
     for (const edit of layers.edits) {
       const noteId = mapping.get(edit.noteId);
       if (!noteId) continue;
-      const dst = (v.harmonyEdits ??= { version: 1, lineupId: layers.lineupId, edits: [] });
-      check(dst.lineupId === layers.lineupId, "different_singer_lineup");
-      dst.edits.push({
-        ...structuredClone(edit),
-        noteId,
-        segments: edit.segments.map((s) => ({ ...s, id: crypto.randomUUID() })),
-      });
+      check(!v.harmonyEdits || v.harmonyEdits.lineupId === layers.lineupId, "different_singer_lineup");
+      const copy = structuredClone(edit);
+      copy.noteId = noteId;
+      if ("segments" in copy)
+        for (const s of copy.segments)
+          s.id = edit.target.kind === "part" ? ids.get(key(edit, s.id))! : crypto.randomUUID();
+      else for (const o of copy.overrides) o.segmentId = ids.get(key(edit, o.segmentId)) ?? "whole";
+      pending.push(copy);
     }
+    if (pending.length)
+      v.harmonyEdits = packEdits(layers.lineupId, [...(v.harmonyEdits?.edits ?? []), ...pending]);
+  }
   for (const e of source.expression ?? []) {
     const noteId = mapping.get(e.noteId);
     if (noteId) (v.expression ??= []).push({ ...structuredClone(e), noteId });
@@ -286,14 +297,25 @@ export function readSinger(raw: unknown) {
     }
     const bound = h.method === "diatonic" ? 14 : 24;
     const offsets = new Set<number>();
-    list(h.parts, editable ? 4 : Math.min(4, s.count ?? 1), 2).forEach((part, i) => {
-      shape(part, "interval levelDb voiceDigest" + (editable ? " partId memberIds label color" : ""));
+    list(h.parts, editable ? 4 : Math.min(4, s.count ?? 1), editable ? 1 : 2).forEach((part, i) => {
+      shape(
+        part,
+        "interval levelDb voiceDigest" + (editable ? " partId memberIds label color memberOrder" : ""),
+      );
       if (editable) {
         bytes(part.partId!);
         unique(ids, part.partId!);
         for (const member of list(part.memberIds!, 32, 1)) {
           bytes(member);
           unique(members, member);
+        }
+        if (part.memberOrder !== undefined) {
+          const order = list(part.memberOrder, 32, 1);
+          check(
+            new Set(order).size === order.length &&
+              order.length === part.memberIds!.length &&
+              order.every((m) => part.memberIds!.includes(m)),
+          );
         }
         if (part.label !== undefined) bytes(part.label);
         if (part.color !== undefined)
@@ -332,19 +354,43 @@ export function activeParts(h: SingerHarmony, count: number) {
 export function gcd(a: number, b: number): number {
   return b ? gcd(b, a % b) : a;
 }
-function validateHarmony(value: HarmonyEdits, ids: Set<string>) {
+export function packEdits(lineupId: string, edits: EditRecord[]): HarmonyEdits | MemberEdits {
+  return edits.every((e): e is HarmonyEdit => e.target.kind === "part")
+    ? { version: 1, lineupId, edits }
+    : { version: 2, lineupId, edits };
+}
+
+function validateHarmony(value: HarmonyEdits | MemberEdits, ids: Set<string>) {
   shape(value, "version lineupId edits");
-  check(value.version === 1, "unsupported_singer_version");
+  check(value.version === 1 || value.version === 2, "unsupported_singer_version");
   bytes(value.lineupId, 256);
   const seen = new Set<string>();
   let total = 0;
-  for (const edit of list(value.edits, 30000)) {
-    shape(edit, "target noteId segments");
-    shape(edit.target, "kind partId");
-    check(edit.target.kind === "part" && ids.has(edit.noteId));
+  const shared = new Map<string, Set<string>>();
+  for (const edit of list<EditRecord>(value.edits, 30000)) {
+    shape(edit, "overrides" in edit ? "target noteId overrides" : "target noteId segments");
+    const member = edit.target.kind === "member" ? edit.target.memberId : undefined;
+    shape(edit.target, edit.target.kind === "member" ? "kind partId memberId" : "kind partId");
+    check(ids.has(edit.noteId));
+    if (edit.target.kind === "member") {
+      check(value.version === 2);
+      bytes(edit.target.memberId);
+    } else check(edit.target.kind === "part" && "segments" in edit);
     bytes(edit.target.partId);
-    unique(seen, JSON.stringify([edit.target.partId, edit.noteId]));
+    unique(seen, JSON.stringify([edit.target.partId, member, edit.noteId]));
     const local = new Set<string>();
+    if ("overrides" in edit) {
+      for (const o of list(edit.overrides, 32, 1)) {
+        shape(o, "segmentId pitch locked");
+        bytes(o.segmentId);
+        unique(local, o.segmentId);
+        range(o.pitch, 0, 127, true);
+        if (o.locked !== undefined) check(o.locked === true);
+        check(++total <= 100000, "singer_limit");
+      }
+      continue;
+    }
+    if (!member) shared.set(JSON.stringify([edit.target.partId, edit.noteId]), local);
     let a = -1,
       b = 1;
     list(edit.segments, 32, 1).forEach((s, i) => {
@@ -362,6 +408,14 @@ function validateHarmony(value: HarmonyEdits, ids: Set<string>) {
       check(++total <= 100000, "singer_limit");
     });
   }
+  for (const edit of value.edits)
+    if ("overrides" in edit) {
+      const ids = shared.get(JSON.stringify([edit.target.partId, edit.noteId]));
+      check(
+        edit.overrides.every((o) => (ids ? ids.has(o.segmentId) : o.segmentId === "whole")),
+        "missing_harmony_segment",
+      );
+    }
 }
 
 export function readTakes(raw: unknown) {
@@ -544,7 +598,10 @@ export function retainLyrics(pad: ScorePadState): ScorePadState {
       if (s.noteIds.length && s.noteIds[0] !== attack) s.needsAttack = true;
     }
   if (v.harmonyEdits) {
-    v.harmonyEdits.edits = v.harmonyEdits.edits.filter((e) => ids.has(e.noteId));
+    v.harmonyEdits = packEdits(
+      v.harmonyEdits.lineupId,
+      v.harmonyEdits.edits.filter((e) => ids.has(e.noteId)),
+    );
     if (!v.harmonyEdits.edits.length) delete v.harmonyEdits;
   }
   if (v.expression) v.expression = v.expression.filter((e) => ids.has(e.noteId));

@@ -28,9 +28,9 @@ export function useHarmonyPreview(
   const key = useMemo(() => {
     if (!enabled) return "";
     const current = workingSequencer(song, session);
-    const h = binding.singer!.harmony!;
+    const h = binding.singer!.harmony;
     const reference =
-      h.reference &&
+      h?.reference &&
       requiresGuide(binding.singer, binding.id, pad.vocals, pad.notes, scoreLengthTicks(pad, track.timing))
         ? guidePayload(current, rack, binding.id, h.reference)
         : undefined;
@@ -90,7 +90,7 @@ export function timedSpans(plan: Plan | undefined, pad: ScorePadState, length: n
     const n = notes.get(s.noteId);
     if (!n) continue;
     const from = n.startTicks + n.durationTicks * value(s.start);
-    const to = Math.min(length, n.startTicks + n.durationTicks * value(s.end ?? [1,1]));
+    const to = Math.min(length, n.startTicks + n.durationTicks * value(s.end ?? [1, 1]));
     if (to > from) spans.push({ ...s, from, to });
   }
   return spans;
@@ -146,8 +146,14 @@ export function useHarmonyPiano(track: ScoreTrackState, pad: ScorePadState, temp
     const ms =
       ((60000 / tempo / SCORE_TICKS_PER_QUARTER) * track.timing.beatRateDenominator) /
       track.timing.beatRateNumerator;
-    for (const s of spans)
-      delay(() => play(s.soundingPitch ?? s.pitch, (s.to - s.from) * ms), (s.from - first) * ms);
+    const heard = new Set<string>();
+    for (const s of spans) {
+      const pitch = s.soundingPitch ?? s.pitch;
+      const key = JSON.stringify([s.from, s.to, pitch]);
+      if (heard.has(key)) continue;
+      heard.add(key);
+      delay(() => play(pitch, (s.to - s.from) * ms), (s.from - first) * ms);
+    }
   }
   return {
     listen,

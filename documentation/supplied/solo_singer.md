@@ -13,7 +13,7 @@ To [prepare a choir](../performance/score_sequencers.md#prepare-a-choir), set **
 | Rack control | Range and default | What to listen for |
 | --- | --- | --- |
 | Number of singers | 1–32, initially 1 | Total performers shared by all parts. In Unison they sing the same line. |
-| Choir mode | Hybrid, Doubled or Independent | In each part, Hybrid uses up to four neural takes. Doubled uses one per active bank in that part. Independent prepares each singer separately and can take several minutes. |
+| Choir mode | Hybrid, Doubled or Independent | Doubled uses one neural take per distinct line and bank within a part. Hybrid starts with up to four takes per part and adds more when individual lines require them. Independent prepares each singer separately and can take several minutes. |
 | Timing | 0–40 ms, initially 12 | Reduce the spread if consonants blur. |
 | Tuning | 0–25 cents, initially 6 | Increase it for more movement on held vowels. |
 | Level | 0–3 dB, initially 1 | Vary the balance between members. |
@@ -48,11 +48,11 @@ With instruments stopped, open **Harmony** in the rack. [Try a duet](../performa
 
 Reduce **Number of singers** to hear a smaller group. At two singers, use **Keep first** to choose the backing line. At one, only the melody sings. Increase the count to bring the other enabled lines back. **Unison** keeps extra singers on the melody until you restore a backing part. The rack affects every pattern using this instance.
 
-In [Score → Harmony](../performance/score_sequencers.md#edit-harmony-in-the-piano-roll), split a backing note to change pitch during a sustained vowel. Everyone in that part follows the same line. Lock a pitch to protect it, or freeze an entire part in the current pattern. Audition on piano before preparing the new mix.
+In [Score → Harmony](../performance/score_sequencers.md#edit-harmony-in-the-piano-roll), split a backing note to change pitch during a sustained vowel. Everyone follows the shared line until you [edit one singer](../performance/score_sequencers.md#edit-one-singer). Expand a part and select a singer to change just their pitches or subdivisions. Use **Singer priority → Keep first** in the rack to retain a particular singer when reducing the count. Lock a pitch to protect it, or freeze an entire part in the current pattern. Audition on piano before preparing the new mix.
 
 A named assignment stays with its voice when you reorder the roster. You may use one voice for multiple parts. Before removing an assigned voice, choose another voice on those parts or confirm the switch to **Mixed roster**. Recheck pronunciation and expression when changing voices.
 
-With twelve singers split evenly across three parts and one dedicated voice per part, **Doubled** needs three neural takes. Mixing three different voices in every part needs nine. **Hybrid** and **Independent** both need twelve in this example. All parts share the words, timing and expression. Each sings its own pitches. The result plays through one stereo strip.
+With twelve singers split evenly across three parts and one dedicated voice per part, **Doubled** needs three neural takes. Mixing three different voices in every part needs nine. **Hybrid** and **Independent** both need twelve in this example. If two of the four upper singers each sing a different variation, the dedicated choir needs five takes in Doubled mode. The rack shows the baseline and Score shows the phrase estimate. All singers share words and expression. Each can change pitch at different times within a note. The result plays through one stereo strip.
 
 **Custom** lets you edit intervals. In a diatonic pattern, notes outside the mode keep their alteration relative to the scale degree below. Chromatic clip shifts move the whole harmony together. If a part falls outside MIDI 0–127, reduce its interval or move the melody into range.
 

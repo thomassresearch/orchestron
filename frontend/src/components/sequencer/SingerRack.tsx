@@ -1,9 +1,10 @@
 import "./vocals.css";
+import { affectedPatterns } from "./lineupScope";
 import { HarmonyControls } from "./SingerHarmony";
 import { LoaderCircle } from "lucide-react";
 import { createPortal } from "react-dom";
 import { useSingerWait } from "../../lib/singerWait";
-import { neuralPasses, singerLayout, sizeChange, voicePin } from "../../lib/singerChoir";
+import { lineup, neuralPasses, singerLayout, sizeChange, voicePin } from "../../lib/singerChoir";
 import type { SingerConfig } from "../../lib/singer";
 import { useEffect, useState } from "react";
 import { singerAuthoring, singerRequest, type Profile } from "../../api/singer";
@@ -84,6 +85,13 @@ export function SingerRack({
   function save(singer?: SingerConfig) {
     const state = useAppStore.getState();
     if (running || state.activeSessionState === "running") return;
+    if(config && !config.harmony && singer && affectedPatterns(binding.id,"part-0").length){
+      const previous=lineup(config,binding.id);
+      const next=lineup(singer,binding.id);
+      if(previous.parts[0].memberIds!.length>next.parts[0].memberIds!.length)
+        next.parts[0].memberIds=previous.parts[0].memberIds;
+      singer={...singer,harmony:next};
+    }
     if(config&&singer)setUndo({before:config,after:singer});
     useAppStore.setState({
       sequencerInstruments: state.sequencerInstruments.map((b) => (b.id === binding.id ? { ...b, singer } : b)),
@@ -227,7 +235,7 @@ export function SingerRack({
         <HarmonyControls owner={binding.id} key={binding.id} config={base} count={projected.count!} copy={copy} save={save} />
         {Number.isInteger(target) && target >= minimum && target <= 32 && (
           <p className="text-teal-300" aria-live="polite">
-            {copy("takes")} · {neuralPasses(projected)}
+            {copy("takes")} · {neuralPasses(projected)} <small>({copy("baseline")})</small>
           </p>
         )}
         {count > 1 && (

@@ -27,7 +27,7 @@ def transpose_pattern(source, offset):
         from .singer import retain_lyrics
         retain_lyrics(payload)
         for edit in payload.get("vocals", {}).get("harmonyEdits", {}).get("edits", ()):
-            for segment in edit["segments"]:
+            for segment in edit.get("segments", edit.get("overrides", ())):
                 if "pitch" in segment:
                     shifted = transpose(segment["pitch"])
                     if shifted is None:

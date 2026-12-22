@@ -9,7 +9,7 @@ from weakref import ref
 from backend.app.engine.singer_bus import Clip, Pages
 from backend.app.models.singer import active_singer, input_key, ensemble_plan, bank_plans
 from backend.app.services.singer_assets import selection
-from backend.app.services.singer_layers import edit_index, needs_guide, plan_harmony, source_bounds
+from backend.app.services.singer_layers import edit_index, musical_layout, needs_guide, plan_harmony, source_bounds
 from backend.app.services.singer_harmony import HarmonyRangeError, layout
 from backend.app.services.singer_voicing import resolve_guide, SingerReferenceError
 from backend.app.services.singer_client import RendererError
@@ -78,9 +78,12 @@ def resolve_roster(settings, profiles):
 
 def plan_section(pad, lyrics, tempo, profiles, settings, *, groups=None, original=None, pair=(0, 0), guide=None,
                  owner=None, bounds=None):
+    h = musical_layout(settings or {}, owner)
     settings = active_singer(settings) if settings else settings
-    _, rows = layout(settings)
-    edits = edit_index(settings["harmony"], lyrics, owner) if rows else {}
+    _, rows = layout(settings or {})
+    edits = edit_index(h, lyrics, owner)
+    if not rows and edits.members:
+        rows = [[i % len(profiles) for i in range(settings.get("count", 1))]]
     if rows and groups is None:
         groups = tuple(phrase_groups(pad, lyrics, tempo, edits=edits))
 
@@ -97,9 +100,21 @@ def plan_section(pad, lyrics, tempo, profiles, settings, *, groups=None, origina
     for parts in zip(*per_bank, strict=True):
         main = parts[0]
         if settings:
-            sections = plan_harmony(pad, main, settings["harmony"], rows, original or pad, pair,
+            sections = plan_harmony(pad, main, h, rows, original or pad, pair,
                                     guide, profiles, tempo, edits, bounds or {}) if rows else None
-            plan = ensemble_plan([p.plan for p in parts], settings, sections=sections)
+            plans = [p.plan for p in parts]
+            if sections and len(sections) == 1:
+                plan = ensemble_plan(plans, settings)
+                if "variants" in sections[0]:
+                    if "ensemble" in plan:
+                        plan["ensemble"]["sections"] = sections
+                    else:
+                        line = sections[0]["variants"][0]
+                        plan = dict(plan, notes=[dict(n, pitch=p) for n, p in zip(plan["notes"], line["pitches"], strict=True)])
+                        if "cuts" in line:
+                            plan["cuts"] = line["cuts"]
+            else:
+                plan = ensemble_plan(plans, settings, sections=sections)
             main = replace(main, plan=plan)
         yield main
 
@@ -265,7 +280,7 @@ class SoloPlayback:
                         continue
                     location = score_location(source, lyrics[index])
                     planned = plan_score_section(
-                        source, lyrics[index], pad, config.timing.tempo_bpm, profile, settings,
+                        source, lyrics[index], pad, config.timing.tempo_bpm, profile, binding.singer or {},
                         original=track.pads[index], pair=(0, 0) if isinstance(key, int) else key[1], guide=guide,
                     )
                     self.total += len(planned)

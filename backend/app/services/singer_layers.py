@@ -14,17 +14,79 @@ def part_id(part, index):
     return part.get("partId", f"part-{index}")
 
 
+def musical_layout(settings, owner):
+    """Project active slots before dropping dormant rack settings for synthesis."""
+    from backend.app.models.singer import active_parts
+
+    h = settings.get("harmony")
+    count = settings.get("count", 1)
+    parts = active_parts(h, count) if h else [dict(interval=0, levelDb=0)]
+    result = []
+    for i, p in enumerate(parts):
+        pid = part_id(p, i)
+        size = (count + len(parts) - i - 1) // len(parts)
+        members = p.get("memberIds") or [f"{pid}-{j}" for j in range(size)]
+        order = p.get("memberOrder", members)
+        active = set(order[:size])
+        result.append(dict(p, partId=pid, memberIds=members, slots=[m for m in members if m in active]))
+    if len(parts) == 1:
+        result[0]["levelDb"] = 0
+        return dict(method="diatonic", lineupId=(h or {}).get("lineupId", owner), parts=result)
+    return dict(h, parts=result)
+
+
+class EditIndex(dict):
+    """Keep the shared generator isolated from individual singer edits."""
+
+    def __init__(self):
+        super().__init__()
+        self.members = {}
+        self.extra = {}
+
+
 def edit_index(harmony, lyrics, owner):
+    result = EditIndex()
     edits = lyrics.get("harmonyEdits")
     if not edits or edits["lineupId"] != harmony.get("lineupId", owner):
-        return {}
-    ids = {part_id(p, i): i for i, p in enumerate(harmony["parts"]) if i}
-    return {(ids[e["target"]["partId"]], e["noteId"]): e["segments"] for e in edits["edits"]
-            if e["target"]["partId"] in ids}
+        return result
+    ids = {part_id(p, i): i for i, p in enumerate(harmony["parts"])}
+    for edit in edits["edits"]:
+        target = edit["target"]
+        i = ids.get(target["partId"])
+        if i is None:
+            continue
+        note = edit["noteId"]
+        if target["kind"] == "member":
+            part = harmony["parts"][i]
+            member = target["memberId"]
+            if member not in part["memberIds"]:
+                raise ValueError("missing_harmony_member")
+            if member not in part["slots"]:
+                continue
+            result.members[i, part["slots"].index(member), note] = edit
+        elif i:
+            result[i, note] = edit["segments"]
+        if "segments" in edit:
+            result.extra[note] = max(result.extra.get(note, 0), len(edit["segments"]) - 1)
+    return result
+
+
+WHOLE = ({"start": [0, 1], "id": "whole"},)
+
+
+def inherits(edit, shared, segment):
+    if edit is None:
+        return True
+    if "overrides" in edit:
+        return all(o["segmentId"] != segment["id"] for o in edit["overrides"])
+    pos = shared.index(segment)
+    start = Fraction(*segment["start"])
+    end = Fraction(*shared[pos + 1]["start"]) if pos + 1 < len(shared) else 1
+    return any("pitch" not in s and start <= Fraction(*s["start"]) < end for s in edit["segments"])
 
 
 def needs_guide(settings, source, pads):
-    h = settings.get("harmony", {})
+    h = musical_layout(settings, source.instrument_id)
     if not h.get("reference"):
         return False
     for pad in pads:
@@ -37,11 +99,13 @@ def needs_guide(settings, source, pads):
             if note.id in silent or not note.velocity or note.start_ticks >= length:
                 continue
             for i in range(1, len(h["parts"])):
-                spans = edits.get((i, note.id))
-                if not spans or any("pitch" not in s and
-                                    note.start_ticks + note.duration_ticks * Fraction(*s["start"]) < length
-                                    for s in spans):
-                    return True
+                spans = edits.get((i, note.id), WHOLE)
+                for segment in spans:
+                    if "pitch" in segment or note.start_ticks + note.duration_ticks * Fraction(*segment["start"]) >= length:
+                        continue
+                    if any(inherits(edits.members.get((i, j, note.id)), spans, segment)
+                           for j in range(len(h["parts"][i]["slots"]))):
+                        return True
     return False
 
 
@@ -59,7 +123,7 @@ def section_limits(rows, profiles):
 def plan_harmony(pad, phrase, h, rows, original, pair, guide, profiles, tempo, edits, bounds, preview=None):
     """Only a line with an onset may change. Project its timeline onto the shared lyric spans."""
     sections = resolve_sections(pad, phrase, h, rows, original, pair, edits=edits)
-    if preview is None and not edits and guide is None and h.get("voiceLeading", "parallel") == "parallel":
+    if preview is None and not edits and not edits.members and guide is None and h.get("voiceLeading", "parallel") == "parallel":
         return sections
     root, key = original.scale_root or "C", original.mode or "aeolian"
     custom = h.get("scale", {})
@@ -144,23 +208,27 @@ def plan_harmony(pad, phrase, h, rows, original, pair, guide, profiles, tempo, e
                                 start=segment["start"], pitch=pitch, warnings=conflicts,
                                 manual="pitch" in segment, locked=segment.get("locked", False)))
 
-    def timing_problem(index, identity, bank=None):
-        if preview is not None:
-            for span in preview:
-                if span["partId"] == part_id(h["parts"][index], index) and span["noteId"] == identity:
-                    if "short" not in span["warnings"]:
-                        span["warnings"].append("short")
-            return
-        detail = f" · {bank}" if bank else ""
-        raise ValueError(f"Harmony {index + 1} · {identity}{detail} · short subdivision")
-
-    for i, section in enumerate(sections):
+    def project(i, timelines, banks, member=None):
         cuts = []
+        pitches = [0] * len(phrase.note_ids)
         for identity, positions in indices.items():
-            timeline = lines[i, identity]
+            timeline = timelines.get(identity, lines[i, identity])
+
+            def timing_problem(bank=None, note_id=identity):
+                if preview is not None:
+                    for span in preview:
+                        if (span["partId"] == h["parts"][i]["partId"] and span["noteId"] == note_id
+                                and span.get("memberId") in (member, None if note_id not in timelines else member)
+                                and "short" not in span["warnings"]):
+                            span["warnings"].append("short")
+                    return
+                detail = f" · {bank}" if bank else ""
+                singer = f" · Singer {h['parts'][i]['memberIds'].index(member) + 1}" if member else ""
+                raise ValueError(f"Harmony {i + 1}{singer} · {note_id}{detail} · short subdivision")
+
             if len(timeline) > 1 and (timeline[1][0] <= phrase.plan["notes"][positions[0]]["start"]
                                       or timeline[-1][0] >= phrase.plan["notes"][positions[-1]]["end"]):
-                timing_problem(i, identity)
+                timing_problem()
             for index in positions:
                 n = phrase.plan["notes"][index]
                 pitch = timeline[0][1]
@@ -171,16 +239,93 @@ def plan_harmony(pad, phrase, h, rows, original, pair, guide, profiles, tempo, e
                     elif edge < n["end"]:
                         cuts.append([index, edge, value])
                         edges.append(edge)
-                section["pitches"][index] = pitch
+                pitches[index] = pitch
                 if len(timeline) > 1:
                     edges.append(n["end"])
-                    for bank in set(rows[i]):
+                    for bank in set(banks):
                         p = profiles[bank]
                         frames = [acoustic_frame(e, p.get("sampleRate", 44100), p.get("hop", 512)) for e in edges]
                         if any(a >= b for a, b in zip(frames, frames[1:])):
-                            timing_problem(i, identity, p["bankId"])
-        if cuts:
-            if len(cuts) + len(phrase.note_ids) > 256:
-                raise ValueError(f"Harmony {i + 1} · too many subdivisions in one phrase")
-            section["cuts"] = sorted(cuts)
+                            timing_problem(p["bankId"])
+        if len(cuts) + len(phrase.note_ids) > 256:
+            raise ValueError(f"Harmony {i + 1} · too many subdivisions in one phrase")
+        return dict(pitches=pitches, **({"cuts": sorted(cuts)} if cuts else {}))
+
+    def individual(i, j, bank):
+        part = h["parts"][i]
+        member = part["slots"][j]
+        profile = profiles[bank]
+        changes = {}
+        for identity in indices:
+            edit = edits.members.get((i, j, identity))
+            if not edit:
+                continue
+            note = original.score_by_id[identity]
+            start, duration = bounds.get(identity, (note.start, note.end - note.start))
+            shared = {sid: pitch for _, pitch, sid in lines[i, identity]}
+            inherited = edits.get((i, identity), WHOLE)
+            overrides = {item["segmentId"]: item for item in edit.get("overrides", ())}
+            timeline = changes[identity] = []
+            for segment in edit.get("segments", inherited):
+                offset = Fraction(*segment["start"])
+                tick = start + duration * offset if offset else note.start
+                if tick >= note.end:
+                    break
+                parent = next(s for s in reversed(inherited) if Fraction(*s["start"]) <= offset)
+                override = segment if "segments" in edit else overrides.get(segment["id"], {})
+                pitch = (transposed_note_number(override["pitch"], root, key, pair)
+                         if "pitch" in override else shared[parent["id"]])
+                if not 0 <= pitch <= 127:
+                    raise HarmonyRangeError(identity, i + 1, note.pitch, pitch, f"{identity} · {member}")
+                edge = round(tick * factor) - origin
+                timeline.append((edge, pitch, segment["id"]))
+                if preview is None:
+                    continue
+                conflicts = []
+                limit = ranges().get(profile["digest"])
+                if limit:
+                    lo, hi, a, b = limit
+                    if not a <= pitch <= b:
+                        conflicts.append(("extended" if lo <= pitch <= hi else "outside") + "|" + profile["bankId"])
+                chord = guide.at(tick) if guide else ()
+                if chord:
+                    allowed = chord_classes(chord, guide.bass, note.pitch, scale)
+                    if pair != (0, 0):
+                        allowed = {transposed_note_number(p + 60, root, key, pair) % 12 for p in allowed}
+                    if pitch % 12 not in allowed:
+                        conflicts.append("chord")
+                for k, other in enumerate(h["parts"]):
+                    if k != i:
+                        current = next((v for e, v, _ in reversed(lines[k, identity]) if e <= edge), None)
+                        if current is not None and (pitch - current) * (part["interval"] - other["interval"]) <= 0:
+                            conflicts.append("crossing")
+                            break
+                preview.append(dict(noteId=identity, partId=part["partId"], memberId=member, segmentId=segment["id"],
+                                    start=segment["start"], pitch=pitch, warnings=conflicts, ownTiming="segments" in edit,
+                                    manual="pitch" in override, locked=override.get("locked", False)))
+        return changes
+
+    for i, section in enumerate(sections):
+        banks = rows[i]
+        variants = []
+        shared = project(i, {}, [] if edits.members else banks)
+        section.update(shared)
+        if not edits.members:
+            continue
+        for j, bank in enumerate(banks):
+            timelines = individual(i, j, bank)
+            line = project(i, timelines, [bank], h["parts"][i]["slots"][j])
+            if line == shared:
+                continue
+            match = next((v for v in variants if v["pitches"] == line["pitches"] and v.get("cuts") == line.get("cuts")), None)
+            if match is None:
+                match = dict(line, members=[])
+                variants.append(match)
+            match["members"].append(j)
+        if variants:
+            if i and len(variants) == 1 and len(variants[0]["members"]) == len(banks):
+                section.pop("cuts", None)
+                section.update({k: v for k, v in variants[0].items() if k != "members"})
+            else:
+                section["variants"] = variants
     return sections

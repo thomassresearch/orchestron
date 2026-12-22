@@ -112,22 +112,32 @@ def test_guided_pattern_identity_survives_runtime_projection():
     assert "pattern_id" not in build_runtime_config(config)["score_tracks"][0]["pads"][0]
 
 
-def test_edited_harmony_clip_and_baked_transposition():
+@pytest.mark.parametrize("members", [False, True])
+def test_edited_harmony_clip_and_baked_transposition(members):
     folder = Path(__file__).resolve().parents[4] / "backend/tests/fixtures/singer"
     config = deepcopy(FIXTURE["config"])
     config["instruments"][0]["singer"]["harmony"] = json.loads((folder / "harmony.json").read_text())["harmony"]
     clip = deepcopy(FIXTURE["clip"])
-    clip["version"] = 14
+    clip["version"] = 15 if members else 14
     definition = clip["lanes"][0]["definitions"][0]
     edits = json.loads((folder / "layers.json").read_text())
+    if members:
+        config["instruments"][0]["singer"].update(count=12, mode="doubled")
+        edits["version"] = 2
+        edits["edits"].extend(json.loads((folder / "members.json").read_text()))
     for edit in edits["edits"]:
         edit["noteId"] = "n0"
     definition["payload"]["vocals"]["harmonyEdits"] = edits
     config["sequencer"]["clipArrangement"] = clip
     set_authored_version(config)
-    assert config["version"] == 42
+    assert config["version"] == (43 if members else 42)
     normalize_performance_config(config, [{"id": "piano", "name": "Piano", "always_on": False}])
     assert build_runtime_config(config)["score_tracks"][0]["pads"][0]["vocals"]["harmonyEdits"] == edits
     shifted = transpose_pattern(definition, {"chromaticSemitones": 1, "diatonicSteps": 0})
     upper = shifted["payload"]["vocals"]["harmonyEdits"]["edits"][0]
     assert [s["pitch"] for s in upper["segments"]] == [65, 66, 68, 70]
+    if members:
+        private = shifted["payload"]["vocals"]["harmonyEdits"]["edits"]
+        assert private[2]["overrides"][0]["pitch"] == 70
+        assert private[3]["segments"][1]["pitch"] == 72
+        assert "pitch" not in private[3]["segments"][0]
