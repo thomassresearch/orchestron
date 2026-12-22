@@ -15,6 +15,7 @@ from backend.app.models.session import (
     SessionScorePadConfig,
     SessionScoreSequencerTrackConfig,
     SessionSequencerConfigRequest,
+    SessionSequencerTrackConfig,
 )
 from backend.app.models.singer import singer_config, take_manifest
 from backend.app.services.compiler_singer import has_singer
@@ -106,6 +107,8 @@ def review(request: Request, body: Review):
 class Prepare(BaseModel):
     model_config = ConfigDict(extra="forbid")
     track: SessionScoreSequencerTrackConfig
+    reference_score: SessionScoreSequencerTrackConfig | None = None
+    reference_track: SessionSequencerTrackConfig | None = None
     tempo: int = Field(ge=30, le=300)
     patch: str = Field(min_length=1, max_length=128)
     singer: dict | None = None
@@ -149,13 +152,26 @@ def _prepare_pad(request, body, cancelled):
     with authoring():
         if body.singer is not None:
             singer_config(body.singer)
+        guides = [t for t in (body.reference_track, body.reference_score) if t is not None]
+        if guides:
+            ref = (body.singer or {}).get("harmony", {}).get("reference")
+            guide = guides[0]
+            if (
+                not ref or len(guides) != 1 or guide.track_id != ref["trackId"]
+                or (body.reference_score is not None) != (ref["kind"] == "score")
+                or guide.track_id == track.track_id or guide.instrument_id or len(guide.pads) != 1
+                or guide.clip_schedule or guide.audition_schedule or guide.sync_to_track_id
+            ):
+                raise ValueError("Invalid Singer reference. Choose another track and one pattern.")
         if body.takes is not None:
             take_manifest(body.takes)
         if not _slots.acquire(blocking=False):
             raise HTTPException(429, "Singer busy")
         try:
             wire = SessionSequencerConfigRequest(
-                timing=dict(tempo_bpm=body.tempo), score_tracks=[track], singer_takes=body.takes
+                timing=dict(tempo_bpm=body.tempo), singer_takes=body.takes,
+                tracks=[body.reference_track] if body.reference_track else [],
+                score_tracks=[track, body.reference_score] if body.reference_score else [track],
             )
             config = _prepare(wire, (track.midi_channel,))
             binding = SimpleNamespace(id=track.instrument_id, midi_channel=track.midi_channel, singer=body.singer)

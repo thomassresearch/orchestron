@@ -17,6 +17,7 @@ from backend.app.services.compiler_mixer import OUTPUT, ResolvedMixerGraph, _rea
 from backend.app.services.compiler_singer import has_singer
 from backend.app.services.singer_assets import selection
 from backend.app.services.singer_client import RendererError
+from backend.app.services.singer_voicing import resolve_guide, SingerReferenceError
 from backend.app.services.singer_harmony import HarmonyRangeError
 from backend.app.services.singer_phrases import RATE, phrase_groups
 from backend.app.services.singer_playback import (
@@ -104,7 +105,7 @@ class SingerTimeline:
             }
         self.exchange = exchange
         self.channels = {t.midi_channel for t in targets if not has_singer(t.patch)}
-        seq = request.sequencer_config
+        seq = self.sequencer = request.sequencer_config
         arp = {a.input_channel for a in seq.arpeggiators}
         self.tracks = {}
         for t in seq.score_tracks:
@@ -130,6 +131,7 @@ class SingerTimeline:
         config = runtime._ensure_config()
         self.scale = config.timing.transport_subunit_duration_seconds * RATE
         self.active = {}
+        self.config = config
         for identity, source in self.tracks.items():
             if source.instrument_id in self.silent:
                 continue
@@ -187,6 +189,7 @@ class SingerTimeline:
         saved = assets.profiles(list(self.selections.values())) if assets else []
         installed = None
         plans = {}
+        guides = {}
         ranges = defaultdict(list)
         for span in self.spans:
             ranges[span.track, id(span.pad)].append((span.start - span.origin, span.end - span.origin))
@@ -209,6 +212,8 @@ class SingerTimeline:
                     plans[token] = []
                     continue
                 settings = binding.singer or {}
+                if span.track not in guides:
+                    guides[span.track] = resolve_guide(settings, track, self.sequencer, self.config)
                 profiles = resolve_roster(settings, saved)
                 if not profiles:
                     if not infer:
@@ -222,6 +227,7 @@ class SingerTimeline:
                     for p in plan_score_section(
                         track, self.lyrics[token], span.pad, self.tempo, profiles, settings, groups=groups,
                         original=self.active[span.track].pads[self.lyrics[token].pad_index], pair=self.offsets[token],
+                        guide=guides[span.track],
                     )
                 ]
             for key, phrase, profiles in plans[token]:
@@ -323,7 +329,7 @@ class SingerTimeline:
                     service.discard(owner, key)
             self.notes.extend(sorted(credits))
             return sorted(lines), files
-        except (PreparationRequired, SingerEncodingError, SingerWordError, HarmonyRangeError):
+        except (PreparationRequired, SingerEncodingError, SingerWordError, HarmonyRangeError, SingerReferenceError):
             raise
         except (RendererError, ValueError, TimeoutError) as exc:
             raise ValueError(f"Singer {label} · {exc}. Check the voice installation and prepare vocals again.") from exc

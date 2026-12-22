@@ -3,7 +3,14 @@ import type { ScoreNoteState, ScorePadState, SequencerMode, SequencerScaleRoot }
 import { SEQUENCER_MODE_OPTIONS, SEQUENCER_SCALE_ROOTS } from "./sequencer";
 
 export type HarmonyPart = { interval: number; levelDb: number; voiceDigest?: string };
+export type SingerReference = {
+  trackId: string;
+  kind: "score" | "sequencer";
+  interpretation: "bass" | "chords";
+} & ({ patternId: string; padIndex?: never } | { padIndex: number; patternId?: never });
 export type SingerHarmony = {
+  voiceLeading?: "parallel" | "smooth" | "adaptive";
+  reference?: SingerReference;
   version: 1;
   method: "chromatic" | "diatonic";
   scale?: { root: SequencerScaleRoot; mode: SequencerMode };
@@ -197,7 +204,18 @@ export function readSinger(raw: unknown) {
   if (s.levelSpreadDb !== undefined) range(s.levelSpreadDb, 0, 3);
   const h = s.harmony;
   if (h !== undefined) {
-    shape(h, "version method scale parts");
+    shape(h, "version method scale parts voiceLeading reference");
+    if (h.voiceLeading !== undefined) check(["parallel", "smooth", "adaptive"].includes(h.voiceLeading));
+    if (h.reference !== undefined) {
+      const r = h.reference;
+      shape(r, "trackId kind interpretation patternId padIndex");
+      bytes(r.trackId, 256);
+      check(r.kind === "score" || r.kind === "sequencer");
+      check(r.interpretation === "bass" || r.interpretation === "chords");
+      check((r.patternId !== undefined) !== (r.padIndex !== undefined));
+      if (r.patternId !== undefined) bytes(r.patternId, 256);
+      else range(r.padIndex, 0, 7, true);
+    }
     check(h.version === 1 && (h.method === "diatonic" || h.method === "chromatic"));
     if (h.scale !== undefined) {
       const scale = h.scale;

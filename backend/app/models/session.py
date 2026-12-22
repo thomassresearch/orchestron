@@ -473,6 +473,7 @@ class SessionSequencerTimingConfig(BaseModel):
 
 
 class SessionSequencerPadConfig(BaseModel):
+    pattern_id: str | None = Field(default=None, min_length=1, max_length=256, exclude_if=lambda value: value is None)
     pad_index: int = Field(ge=0, lt=MAX_RUNTIME_CLIP_PADS)
     length_beats: SequencerPadLengthBeats | None = None
     scale_root: SequencerScaleRoot | None = None
@@ -599,6 +600,7 @@ class SessionScoreNoteConfig(BaseModel):
 
 
 class SessionScorePadConfig(BaseModel):
+    pattern_id: str | None = Field(default=None, min_length=1, max_length=256, exclude_if=lambda value: value is None)
     pattern_name: str | None = Field(default=None, max_length=256, exclude_if=lambda value: value is None)
     vocals: dict | None = Field(default=None, exclude_if=lambda value: value is None)
     pad_index: int = Field(ge=0, lt=MAX_RUNTIME_CLIP_PADS)

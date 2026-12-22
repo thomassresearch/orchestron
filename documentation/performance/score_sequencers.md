@@ -198,6 +198,26 @@ For three parts, select **Three-part harmony**. Ten singers give you four on the
 
 ![Harmony controls in the compact arranger rack below the original notes](../../screenshots/singer-harmony-arrange.png)
 
+## Follow a bassline or chords
+
+Try four long bass notes C, A, F and G under a C major vocal melody of E, C, A and B. Singer can infer C major, A minor, F major and G major without a separate chord track.
+
+1. Stop the instruments. Open Singer’s **Instrument controls** and choose **Three-part harmony**.
+2. In **Reference track**, select another Score or melodic step sequencer. Choose the **Reference pattern** to follow. Check its notes even if the track is muted.
+3. Choose **Interpret as → Bassline** to infer a chord from the lowest note, the melody and the vocal scale. Choose **Chords** to use the written chord tones. A single pitch in Chords mode uses the bass rule.
+4. Try **Voice leading → Smooth**. Listen for smaller jumps in the backing parts. Switch to **Adaptive** to let the backing singers stay on a common note more often. Choose **No reference** to use voice leading with the vocal scale alone.
+5. **Prepare vocals** again. Change a bass note and repeat to compare. To return to exact intervals, choose **No reference** and **Parallel**.
+
+The guide starts at the beginning of each vocal pattern, repeats at its own length and follows its own beat rate. Choosing another clip or launching a different pad does not switch the guide. Singer reads the pattern itself, including edits, independently of the guide track’s clip placements and playback effects. Transposing the vocal clip moves the harmony with it.
+
+Singer checks the guide at each vocal note attack. It holds the last chord through rests until the pattern repeats. Before the first guide note, it uses the vocal settings alone. A chord change in the middle of a long sung note takes effect at the next attack. For a busy bassline, try a simplified guide pattern with only the important notes.
+
+### Change or remove a reference
+
+Renaming or moving a track keeps the connection. Reordering named patterns also preserves the selected pattern. If you delete the track or pattern, **Undo** restores the link when the original item returns. Otherwise select another source or **No reference** in the rack. An empty pattern needs notes before preparation. A missing guide blocks new playback and CSD export of the affected vocals, even if an older take exists.
+
+![Track removal warning for a bassline used by Singer](../../screenshots/singer-reference-removal.png)
+
 ## Edit Score notes
 
 Select a Score clip and use **Remove track** to remove its track.

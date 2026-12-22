@@ -1,4 +1,4 @@
-import { confirmDelete } from "../../lib/confirmDelete";
+import { confirmTrackDelete } from "../../lib/confirmTrackDelete";
 import { PatternEditor } from "./PatternEditor";
 import { useSongPlaybackState } from "../../hooks/useSongPlaybackState";
 import { useContext, useMemo } from "react";
@@ -270,7 +270,7 @@ export function LiveLauncher({ sequencer, language, engineRunning, actions, add,
         {!selectedLane && <div className="arranger-remove-actions">
           <button type="button" className={clipButtonClass("remove")} disabled={!canRemove && selected.kind !== "score" || engineRunning && selected.kind === "arpeggiator"}
             onClick={() => {
-              confirmDelete(c("remove"), selected.track.name, () => removeDevice[selected.kind](selected.track.id));
+              confirmTrackDelete(selected.track.id, c("remove"), selected.track.name, () => removeDevice[selected.kind](selected.track.id));
             }}>{c("remove")}</button>
         </div>}
       </WorkspacePanel>

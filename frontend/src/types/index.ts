@@ -930,6 +930,7 @@ export interface SessionSequencerTimingConfig {
 }
 
 export interface SessionSequencerPadConfig {
+  pattern_id?: string;
   pad_index: number;
   length_beats?: SequencerPadLengthBeats | ControllerSequencerPadLengthBeats;
   scale_root?: SequencerScaleRoot | null;
@@ -982,6 +983,7 @@ export interface SessionScoreTrackConfig extends Omit<SessionSequencerTrackConfi
   length_beats: number;
   launch_quantization: "bar" | "score";
   pads: Array<{ pad_index: number; length_beats: number; scale_root: SequencerScaleRoot; scale_type: SequencerScaleType; mode: SequencerMode;
+    pattern_id?: string;
     pattern_name?: string;
     vocals?: import("../lib/singer").Vocals;
     notes: Array<{ id: string; pitch: number; velocity: number; start_ticks: number; duration_ticks: number }> }>;

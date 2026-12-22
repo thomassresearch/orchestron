@@ -35,6 +35,10 @@ With instruments stopped, open **Harmony** in the rack. [Try a duet](../performa
 | Method | Diatonic or Fixed semitones | Diatonic counts scale steps. Fixed intervals keep the same distance in semitones. Check the intervals after switching units. |
 | Scale | Follow Score or Custom | Follow each pattern’s root and mode or pick a common root and mode. |
 | Interval | Up to two octaves in either direction | Choose a different interval for each backing part. A third moves two scale steps. |
+| Reference track | No reference by default | Follow pitches from another Score or melodic step sequencer. |
+| Reference pattern | One named pattern or physical pad | Repeats from the beginning of each vocal pattern, even when the guide is muted. |
+| Interpret as | Bassline or Chords | Infer a triad from the bass or use the written chord tones. |
+| Voice leading | Parallel, Smooth or Adaptive | Parallel stays near each interval. Smooth reduces leaps. Adaptive gives more weight to retaining notes. |
 | Voice | Mixed roster or a named voice | Use several voices within a part or assign one profile to every member of that part. |
 | Level | −36 to 0 dB | Melody starts at 0 dB and backing parts at −3 dB. Prepare again after changing the balance. |
 
@@ -49,6 +53,16 @@ With twelve singers split evenly across three parts and one dedicated voice per 
 **Custom** lets you edit intervals. In a diatonic pattern, notes outside the mode keep their alteration relative to the scale degree below. Chromatic clip shifts move the whole harmony together. If a part falls outside MIDI 0–127, reduce its interval or move the melody into range.
 
 [Unison](../../screenshots/singer-harmony-unison.png) · [Custom intervals](../../screenshots/singer-harmony-custom.png) · [Mixed four-part choir](../../screenshots/singer-harmony-mixed.png) · [Mobile controls](../../screenshots/singer-harmony-mobile.png)
+
+## Guide the backing singers
+
+[Try a bassline](../performance/score_sequencers.md#follow-a-bassline-or-chords) or choose a pattern of chords. Harmony intervals become targets when a guide or voice leading is active. Singer keeps the written melody and orders the backing parts above or below it. Smooth and Adaptive start fresh at each phrase. They also work without a guide. A singer may repeat a pitch on a new syllable.
+
+![Three voices using the Verse bass pattern and Smooth voice leading](../../screenshots/singer-reference.png)
+
+**Bassline** prefers a chord rooted on the bass. If the melody falls outside it, Singer looks for an inversion containing both notes. The result is a musical guess. For a specific chord, write its notes together in a reference pattern and use **Chords**. The guide uses the pitches present at the latest attack. Edit the pattern itself to change the reference.
+
+When choosing between available notes, Singer prefers a known comfortable register and penalizes notes outside the extended range more strongly. CHiAKi’s comfortable span is C3–G5 and the extended span is G♯2–G♯5. Voices awaiting listening review have no range preference. These preferences leave the original melody and strict parallel intervals unchanged.
 
 For a rehearsal, finish preparation before starting playback. [Check a saved copy offline](../performance/score_sequencers.md#rehearse-without-a-renderer). Credit the installed voice as **Vocal: CHiAKi (DiffSinger) v1.8.1** and review the [voice terms](https://chiaki.ch/en/character/chiaki#chiaki-terms) before sharing.
 

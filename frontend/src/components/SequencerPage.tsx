@@ -1,3 +1,4 @@
+import { confirmTrackDelete } from "../lib/confirmTrackDelete";
 import { SingerRack, SingerWait } from "./sequencer/SingerRack";
 import { hasPerformanceChanges } from "../store/performanceChanges";
 import { confirmDelete } from "../lib/confirmDelete";
@@ -1788,7 +1789,7 @@ function MelodicSequencersBody({ context }: { context: ReturnType<typeof useSequ
               </button>
               <button
                 type="button"
-                onClick={() => confirmDelete(ui.remove, track.name, () => onRemoveSequencerTrack(track.id))}
+                onClick={() => confirmTrackDelete(track.id, ui.remove, track.name, () => onRemoveSequencerTrack(track.id))}
                 disabled={!canRemovePerformDevice}
                 className="ml-auto rounded-md border border-rose-500/60 bg-rose-500/15 px-2 py-1 text-[10px] font-semibold uppercase tracking-[0.14em] text-rose-200 transition hover:bg-rose-500/25 disabled:cursor-not-allowed disabled:opacity-50"
               >

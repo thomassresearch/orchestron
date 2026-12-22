@@ -66,7 +66,7 @@ def singer_config(config):
     for k, limit in (("timingSpreadMs", 40), ("pitchSpreadCents", 25), ("levelSpreadDb", 3)):
         number(config.get(k, 0), 0, limit)
     if "harmony" in config:
-        h = obj(config["harmony"], "version method parts", "scale")
+        h = obj(config["harmony"], "version method parts", "scale voiceLeading reference")
         require(h["method"] in ("diatonic", "chromatic"))
         bound = 14 if h["method"] == "diatonic" else 24
         if "scale" in h:
@@ -74,6 +74,17 @@ def singer_config(config):
             require(h["method"] == "diatonic")
             require(scale["root"] in "C C# Db D D# Eb E F F# Gb G G# Ab A A# Bb B Cb".split())
             require(scale["mode"] in "ionian dorian phrygian lydian mixolydian aeolian locrian".split())
+        require(h.get("voiceLeading", "parallel") in ("parallel", "smooth", "adaptive"))
+        if "reference" in h:
+            ref = obj(h["reference"], "trackId kind interpretation", "patternId padIndex")
+            text(ref["trackId"], 256)
+            require(ref["kind"] in ("score", "sequencer"))
+            require(ref["interpretation"] in ("bass", "chords"))
+            require(("patternId" in ref) != ("padIndex" in ref))
+            if "patternId" in ref:
+                text(ref["patternId"], 256)
+            else:
+                number(ref["padIndex"], 0, 7, True)
         intervals = set()
         for i, part in enumerate(items(h["parts"], min(count, 4), 2)):
             obj(part, "interval levelDb", "voiceDigest")

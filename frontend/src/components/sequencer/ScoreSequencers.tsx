@@ -1,3 +1,4 @@
+import { confirmTrackDelete } from "../../lib/confirmTrackDelete";
 import { retainLyrics } from "../../lib/singer";
 import { confirmDelete } from "../../lib/confirmDelete";
 import { PatternSettings, usePatternEditor } from "./PatternEditor";
@@ -104,7 +105,7 @@ const ScoreCard = memo(function ScoreCard({ track, language, readPosition, sound
     <div className="flex flex-wrap items-center gap-3">
       <PerformanceDeviceName kind="scoreTracks" device={track} fallback={c.name} sequencer={useAppStore.getState().sequencer} guiLanguage={language} onRename={useAppStore.getState().renamePerformanceDevice} />
       <button hidden={singlePattern} className={`${button} ${running ? "!border-amber-500" : "!border-cyan-500"}`} onClick={() => void transport?.play(track.id, !running).catch(e => setError(String(e)))}>{running ? c.stop : c.play}</button>
-      <button hidden={singlePattern} type="button" onClick={() => confirmDelete(c.remove, track.name, () => removeScoreTrack(track.id))}
+      <button hidden={singlePattern} type="button" onClick={() => confirmTrackDelete(track.id, c.remove, track.name, () => removeScoreTrack(track.id))}
         className="ml-auto rounded-md border border-rose-500/60 bg-rose-500/15 px-2 py-1 text-[10px] font-semibold uppercase tracking-[0.14em] text-rose-200 transition hover:bg-rose-500/25 disabled:cursor-not-allowed disabled:opacity-50">{c.remove}</button>
     </div>
     <div className="flex flex-wrap items-center gap-3">

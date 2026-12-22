@@ -14843,6 +14843,10 @@ def test_singer_harmony_recovery_and_invalid_assignment(tmp_path):
     config = json.loads((folder / "contract.json").read_text())["config"]
     singer = config["instruments"][0]["singer"]
     singer["harmony"] = json.loads((folder / "harmony.json").read_text())["harmony"]
+    # An unresolved identity stays repairable through save/recovery. Never bind by channel or name.
+    singer["harmony"].update(voiceLeading="smooth", reference=dict(
+        trackId="removed", patternId="pattern-a", kind="score", interpretation="bass",
+    ))
     part = singer["harmony"]["parts"][1]
     part["voiceDigest"] = singer["voices"][0]["digest"]
     recovery = dict(version=23, sequencer=config["sequencer"], sequencerInstruments=config["instruments"])
@@ -14853,6 +14857,10 @@ def test_singer_harmony_recovery_and_invalid_assignment(tmp_path):
         assert client.put("/api/app-state", json={"state": recovery}).status_code == 200
         before = client.get(path).json()["config"]
         assert before["instruments"][0]["singer"] == singer
+        ref = singer["harmony"]["reference"]
+        ref["padIndex"] = 0
+        assert client.put(path, json={"config": config}).status_code == 422
+        del ref["padIndex"]
         part["voiceDigest"] = "f" * 64
         assert client.put(path, json={"config": config}).status_code == 422
         assert client.put("/api/app-state", json={"state": recovery}).status_code == 422

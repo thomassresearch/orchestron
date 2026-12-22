@@ -221,7 +221,7 @@ export function SingerRack({
             </select>
           )}
         </div>
-        <HarmonyControls key={binding.id} config={base} count={projected.count!} copy={copy} save={save} />
+        <HarmonyControls owner={binding.id} key={binding.id} config={base} count={projected.count!} copy={copy} save={save} />
         {Number.isInteger(target) && target >= minimum && target <= 32 && (
           <p className="text-teal-300" aria-live="polite">
             {copy("takes")} · {neuralPasses(projected)}

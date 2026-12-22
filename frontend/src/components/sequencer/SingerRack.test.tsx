@@ -184,3 +184,52 @@ it("raises the minimum atomically and keeps assignments through reordering and d
   select(screen.getByRole("combobox", { name: "Harmony" }), "unison");
   expect(current().harmony).toBeUndefined();
 });
+
+it("retains a missing reference, reconnects on restoration and accepts a deliberate replacement", async () => {
+  const { defaultScoreTrack } = await import("../../lib/scoreSequencer");
+  const { guidePayload } = await import("../../lib/singerReference");
+  vi.stubGlobal("fetch", async () => new Response(JSON.stringify({ voices: [] })));
+  const base = initial.sequencer;
+  const source = { ...defaultScoreTrack(3, base.timing), name: "Bass" };
+  source.pads[1].notes = [{ id: "note", pitch: 48, startTicks: 0, durationTicks: 20160, velocity: 100 }];
+  const binding = {
+    id: "v",
+    patchId: "p",
+    midiChannel: 1,
+    singer: { version: 1, voices: pins },
+  } as SequencerInstrumentBinding;
+  useAppStore.setState({ sequencerInstruments: [binding], sequencer: { ...base, scoreTracks: [source] } });
+  function Rack() {
+    const item = useAppStore((s) => s.sequencerInstruments[0]);
+    return <SingerRack binding={item} running={false} language="english" />;
+  }
+  render(<Rack />);
+  const select = (name: string, value: string) =>
+    fireEvent.change(screen.getByRole("combobox", { name }), { target: { value } });
+  const current = () => useAppStore.getState().sequencerInstruments[0].singer!.harmony!;
+  const update = (tracks: typeof base.scoreTracks) =>
+    act(() => useAppStore.setState({ sequencer: { ...base, scoreTracks: tracks } }));
+  select("Harmony", "thirdUp");
+  select("Reference track", "score:" + source.id);
+  select("Reference pattern", "pad:1");
+  select("Voice leading", "smooth");
+  select("Harmony", "triad");
+  const expected = { trackId: source.id, kind: "score", padIndex: 1, interpretation: "bass" };
+  expect(current()).toMatchObject({ voiceLeading: "smooth", reference: expected });
+  const payload = () => guidePayload(useAppStore.getState().sequencer, [binding], "v", current().reference!);
+  expect(payload()?.reference_score?.pads[0].notes[0].pitch).toBe(48);
+  const edited = structuredClone(source);
+  edited.pads[1].notes[0].pitch = 52;
+  update([{ ...edited, name: "Renamed" }]);
+  expect(payload()?.reference_score?.pads[0].notes[0].pitch).toBe(52);
+  update([{ ...edited, id: "other" }]);
+  expect(payload()).toBeNull();
+  expect(screen.getByRole("alert").textContent).toMatch(/Reference missing/);
+  expect(current().reference).toEqual(expected);
+  update([source]);
+  expect(screen.queryByRole("alert")).toBeNull();
+  update([]);
+  select("Reference track", "");
+  expect(current().reference).toBeUndefined();
+  expect(current().voiceLeading).toBe("smooth");
+});

@@ -10,6 +10,7 @@ from backend.app.engine.singer_bus import Clip, Pages
 from backend.app.models.singer import input_key, ensemble_plan, bank_plans
 from backend.app.services.singer_assets import selection
 from backend.app.services.singer_harmony import HarmonyRangeError, layout, resolve_sections
+from backend.app.services.singer_voicing import resolve_guide, voice_sections, SingerReferenceError
 from backend.app.services.singer_client import RendererError
 from backend.app.models.render_protocol import MAX_SINGER_LANES
 from backend.app.services.compiler_singer import SLOTS
@@ -74,7 +75,7 @@ def resolve_roster(settings, profiles):
     return found
 
 
-def plan_section(pad, lyrics, tempo, profiles, settings, *, groups=None, original=None, pair=(0, 0)):
+def plan_section(pad, lyrics, tempo, profiles, settings, *, groups=None, original=None, pair=(0, 0), guide=None):
     _, rows = layout(settings)
     if rows and groups is None:
         groups = tuple(phrase_groups(pad, lyrics, tempo))
@@ -93,17 +94,23 @@ def plan_section(pad, lyrics, tempo, profiles, settings, *, groups=None, origina
         main = parts[0]
         if settings:
             sections = resolve_sections(pad, main, settings["harmony"], rows, original or pad, pair) if rows else None
+            if sections:
+                if "reference" in settings["harmony"] and guide is None:
+                    raise SingerReferenceError("Missing Singer reference. Choose a track in the rack.")
+                voice_sections(sections, main, settings["harmony"], original or pad, pair, guide, profiles)
             plan = ensemble_plan([p.plan for p in parts], settings, sections=sections)
             main = replace(main, plan=plan)
         yield main
 
 
-def plan_score_section(track, source, pad, tempo, profiles, settings, *, original, pair, groups=None):
+def plan_score_section(track, source, pad, tempo, profiles, settings, *, original, pair, groups=None, guide=None):
     """Use the authored Score location for diagnostics in both playback and export."""
     try:
         return tuple(plan_section(
-            pad, source.vocals, tempo, profiles, settings, original=original, pair=pair, groups=groups,
+            pad, source.vocals, tempo, profiles, settings, original=original, pair=pair, groups=groups, guide=guide,
         ))
+    except SingerReferenceError:
+        raise
     except HarmonyRangeError as error:
         note = next(n for n in source.notes if n.id == error.note)
         timing = track.timing
@@ -229,6 +236,7 @@ class SoloPlayback:
             if slots[ch] >= SLOTS:
                 raise ValueError(f"Singer channel {ch} exceeds {SLOTS} simultaneous Score lanes")
             settings = binding.singer or {}
+            guide = resolve_guide(settings, source, request, config)
             profile = resolve_roster(settings, saved)
             if not profile and not self.saved_only:
                 if not self.voices:
@@ -255,7 +263,7 @@ class SoloPlayback:
                     location = score_location(source, lyrics[index])
                     planned = plan_score_section(
                         source, lyrics[index], pad, config.timing.tempo_bpm, profile, settings,
-                        original=track.pads[index], pair=(0, 0) if isinstance(key, int) else key[1],
+                        original=track.pads[index], pair=(0, 0) if isinstance(key, int) else key[1], guide=guide,
                     )
                     self.total += len(planned)
                     plans.append((table, key, pad, planned, profile, location))

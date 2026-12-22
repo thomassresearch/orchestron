@@ -2,7 +2,8 @@ import { singerLayout } from "../../lib/singerChoir";
 import { Pencil } from "lucide-react";
 import { useEffect, useId, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { singerAuthoring, singerBase, singerRequest, type Phrase } from "../../api/singer";
-import { useArrangementEdits } from "../../lib/clipArranger/editSession";
+import { guidePayload } from "../../lib/singerReference";
+import { workingSequencer, useArrangementEdits } from "../../lib/clipArranger/editSession";
 import { previousScoreVocals } from "../../lib/clipArranger/history";
 import { describeSingerIssue, singerNoteLocation } from "../../lib/singerReadiness";
 import { readVocals, type Vocals } from "../../lib/singer";
@@ -217,9 +218,19 @@ function VocalEditor({
   const request = useRef<AbortController>();
   const notes = useMemo(() => audibleNotes(pad.notes, length), [pad.notes, length]);
   const problem = useMemo(() => readiness(notes, v), [notes, v]);
+  const ref = binding?.singer?.harmony?.reference;
+  const song = useAppStore((s) => ref ? s.sequencer : undefined);
+  const bindings = useAppStore((s) => ref ? s.sequencerInstruments : undefined);
+  const session = useArrangementEdits((s) => ref ? s.session : null);
+  // A rename or transport update leaves the musical guide unchanged.
+  const guide = useMemo(() => {
+    if (!song || !bindings || !binding || !ref) return undefined;
+    return guidePayload(workingSequencer(song, session), bindings, binding.id, ref);
+  }, [song, bindings, binding, ref, session]);
+  const guideKey = useMemo(() => JSON.stringify(guide), [guide]);
   const wire = useMemo(
     () =>
-      !binding || !pad.vocals
+      !binding || !pad.vocals || guide === null
         ? undefined
         : {
             track: {
@@ -231,8 +242,9 @@ function VocalEditor({
             tempo,
             patch: binding.patchId,
             singer: binding.singer,
+            ...guide,
           },
-    [binding, pad, tempo, track, patternName],
+    [binding, pad, tempo, track, patternName, guide],
   );
   useEffect(() => {
     if (!wire || problem || !stored?.selections.length || busy || phrases.length) return;
@@ -263,7 +275,7 @@ function VocalEditor({
     setBusy(false);
     setReview(undefined);
     return () => request.current?.abort();
-  }, [pad, tempo, binding?.singer, track.timing]);
+  }, [pad, tempo, binding?.singer, track.timing, guideKey]);
 
   const all = useMemo(() => [...pad.notes].sort(byTime), [pad.notes]);
   const choice = useMemo(() => {
@@ -447,6 +459,7 @@ function VocalEditor({
       if (!controller.signal.aborted) {
         let message = e instanceof Error && e.message === "harmony_renderer_update_required"
           ? copy("rendererUpdate") : String(e);
+        if (e instanceof Error && e.message.includes("reference pattern contains no notes")) message = copy("guideEmpty");
         if (e instanceof Error && "note" in e && typeof e.note === "string") {
           focusError(e.note);
           const source = notes.find(n => n.id === e.note);
@@ -819,9 +832,10 @@ function VocalEditor({
           <button disabled={busy} onClick={() => save({ ...v, takeRevision: revision + 1 })}>
             {copy("newTake")}
           </button>
+          {guide === null && <span role="alert" className="text-amber-200">{copy("missingGuide")}</span>}
           <button
             className="singer-action"
-            disabled={busy || !!problem || !v.words.length || !!draft}
+            disabled={busy || !wire || !!problem || !v.words.length || !!draft}
             onClick={() => void prepare()}
           >
             {copy("prepare")}
@@ -837,7 +851,7 @@ function VocalEditor({
             </button>
           )}
           <button
-            disabled={!audio.playing && (!audio.available || busy || !!problem || !v.words.length || !!draft)}
+            disabled={!audio.playing && (!audio.available || guide === null || busy || !!problem || !v.words.length || !!draft)}
             aria-pressed={audio.playing}
             onClick={() => (audio.playing ? void audio.stop() : void audio.send({ source: "score", payload: pad }))}
           >

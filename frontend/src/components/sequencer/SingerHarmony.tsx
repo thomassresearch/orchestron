@@ -1,3 +1,4 @@
+import { ReferenceControls } from "./SingerReference";
 import { useState } from "react";
 import type { SingerConfig, SingerHarmony, HarmonyPart } from "../../lib/singer";
 import { singerLayout, sizeChange } from "../../lib/singerChoir";
@@ -21,11 +22,13 @@ const names = Object.keys(presets) as Preset[];
 const methodFor = (key: Preset) => (key.startsWith("octave") ? "chromatic" : "diatonic");
 
 export function HarmonyControls({
+  owner,
   config,
   count,
   copy,
   save,
 }: {
+  owner: string;
   config: SingerConfig;
   count: number;
   copy: VocalCopy;
@@ -62,6 +65,8 @@ export function HarmonyControls({
     const method = custom ? "diatonic" : methodFor(name);
     commit({
       version: 1,
+      ...(h?.reference && { reference: h.reference }),
+      ...(h?.voiceLeading && { voiceLeading: h.voiceLeading }),
       method,
       ...(method === "diatonic" && h?.scale ? { scale: h.scale } : {}),
       parts: [0, ...offsets].map((interval, i) => ({ levelDb: i ? -3 : 0, ...h?.parts[i], interval })),
@@ -123,7 +128,9 @@ export function HarmonyControls({
                         occupied.add(p.interval);
                       }
                   }
-                  commit({ version: 1, method, parts });
+                  const next = { ...h, method, parts };
+                  delete next.scale;
+                  commit(next);
                 }}
               >
                 <option value="diatonic">{copy("diatonic")}</option>
@@ -135,14 +142,12 @@ export function HarmonyControls({
                 {copy("scale")}
                 <select
                   value={scale ? "custom" : "follow"}
-                  onChange={(e) =>
-                    commit({
-                      method: h.method,
-                      version: 1,
-                      parts: h.parts,
-                      ...(e.target.value === "custom" ? { scale: { root: "C", mode: "ionian" } } : {}),
-                    })
-                  }
+                  onChange={(e) => {
+                    const next = { ...h };
+                    if (e.target.value === "custom") next.scale = { root: "C", mode: "ionian" };
+                    else delete next.scale;
+                    commit(next);
+                  }}
                 >
                   <option value="follow">{copy("follow")}</option>
                   <option value="custom">{copy("custom")}</option>
@@ -184,6 +189,7 @@ export function HarmonyControls({
               </label>
             </div>
           )}
+          <ReferenceControls owner={owner} h={h} copy={copy} commit={commit} />
           {h.parts.map((p, i) => {
             const name = i ? copy("part") + " " + (i + 1) : copy("melody");
             return (

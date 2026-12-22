@@ -448,3 +448,46 @@ def test_harmony_range_diagnostic_targets_authored_note(tmp_path, monkeypatch):
         assert exported.is_error
         assert "Harmony 2" in exported.text and "bar 1" in exported.text
         assert "voice installation" not in exported.text
+
+
+@pytest.mark.parametrize("kind", ["score", "sequencer"])
+def test_reference_preflight_edit_deletion_and_export(tmp_path, monkeypatch, kind):
+    monkeypatch.setattr(singer_playback, "SingerPreparation", LocalSignal)
+    with _client(tmp_path) as client:
+        payload = export_request(client, count=3)
+        seq = payload["sequencerConfig"]
+        cfg = payload["performanceExport"]["performance"]["config"]
+        singer = cfg["instruments"][0]["singer"]
+        settings = json.loads((Path(__file__).parent / "fixtures/singer/harmony.json").read_text())["harmony"]
+        singer["harmony"] = dict(settings, voiceLeading="adaptive", reference=dict(
+            trackId="guide", kind=kind, interpretation="chords", patternId="guide-pat",
+        ))
+        track = seq["score_tracks"][0]
+        pad = dict(pad_index=0, length_beats=4, pattern_id="guide-pat")
+        guide = dict(track_id="guide", midi_channel=2, enabled=False, pads=[pad])
+        if kind == "score":
+            pad["notes"] = [dict(id=str(n), pitch=n, start_ticks=0, duration_ticks=20160) for n in (48, 52, 55)]
+            guide_key, target = "reference_score", seq["score_tracks"]
+        else:
+            pad["steps"] = [[48, 52, 55]]
+            guide_key, target = "reference_track", seq["tracks"]
+        target.append(guide)
+        req = dict(patch=cfg["instruments"][0]["patchId"], track=track, tempo=120, singer=singer)
+        response = client.post("/api/singer/prepare", json={**req, guide_key: guide})
+        assert response.status_code == 200, response.text
+        cfg["singerTakes"] = dict(version=1, selections=[p["selection"] for p in response.json()["phrases"]])
+        assert archive(client.post(CSD, json=payload)).testzip() is None
+        # Move the reference chord by a semitone. The old selection cannot serve the new notes.
+        if kind == "score":
+            for n in pad["notes"]:
+                n["pitch"] += 1
+        else:
+            pad["steps"] = [[49, 53, 56]]
+        cached = client.post("/api/singer/prepare", json={**req, guide_key: guide, "saved_only": True,
+                                                          "takes": cfg["singerTakes"]})
+        assert cached.json() == {"phrases": []}
+        assert client.post(CSD, json=payload).status_code == 409
+        target.pop()
+        assert client.post("/api/singer/prepare", json=req).status_code == 422
+        result = client.post(CSD, json=payload)
+        assert result.is_error and "Missing Singer reference track" in result.text

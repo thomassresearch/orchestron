@@ -3,7 +3,7 @@ import type { LivePreviews, RuntimeClipSchedule } from "./clipArranger/runtime";
 import { LIVE_LAUNCH_GESTURE } from "./livePads";
 import { vocalCopy, type VocalCopy } from "../components/sequencer/vocalCopy";
 import type { GuiLanguage, PatchListItem, PerformanceAuditionStatus, SessionSequencerConfigRequest, SequencerInstrumentBinding, SequencerState, SequencerTimingConfig } from "../types";
-import { singerCapability } from "./clipArranger/instrumentLanes";
+import { singerCapability, scoreBinding } from "./clipArranger/instrumentLanes";
 import { scoreBeatTicks, scoreLengthTicks, scorePitchLabel } from "./scoreSequencer";
 import { audibleNotes, readiness } from "./singerLyrics";
 
@@ -85,6 +85,14 @@ export function prepareSingerPlayback(
       }
     }
     const copy = vocalCopy(context.guiLanguage);
+    const ref = scoreBinding(track.id, state, bindings)?.singer?.harmony?.reference;
+    if (ref && wire.pads.some((p, i) => p.vocals && (!wire.clip_schedule || slots.has(i)))) {
+      const guides = ref.kind === "score" ? config.score_tracks : config.tracks;
+      const guide = guides?.find(t => t.track_id === ref.trackId && t.track_id !== track.id);
+      const pattern = guide?.pads.find(p => ref.patternId !== undefined
+        ? p.pattern_id === ref.patternId : !guide.clip_schedule && p.pad_index === ref.padIndex);
+      if (!pattern) throw new Error([track.name, copy("missingGuide")].join(" · "));
+    }
     for (const [i, pad] of track.pads.entries()) {
       if (!pad.vocals) continue;
       if (wire.clip_schedule && !slots.has(i)) {

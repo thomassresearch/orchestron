@@ -4,14 +4,13 @@ import { scoreTrackConfig } from "./lib/scoreSequencer";
 import { prepareSingerPlayback } from "./lib/singerReadiness";
 import { normalizeControllerTargetChannels } from "./lib/midiControllerChannels";
 import { compileArrangerTransportSequence } from "./lib/arrangerTransport";
-import { buildSequencerStepChordMidiNotes } from "./lib/sequencer";
+import { stepPadConfig, identifyGuidePatterns } from "./lib/singerReference";
 import {
   MAX_BACKEND_SEQUENCER_NOTE_TRACKS,
   buildSequencerPlaybackRange,
   buildBackendArpeggiatorConfigs,
   buildDrummerRowTrackConfigs,
   enabledForSequencerConfigExport,
-  normalizeMidiVelocity,
   transportStepCountFromPerformanceSequencers,
 } from "./appOrchestration";
 import type { SequencerState, SequencerInstrumentBinding, SessionSequencerConfigRequest } from "./types";
@@ -67,24 +66,7 @@ export function compileSequencerConfig(
       pad_loop_sequence: transportSequence,
       enabled,
       queued_enabled: useRuntimeQueues ? track.queuedEnabled : null,
-      pads: track.pads.map((pad, padIndex) => ({
-        pad_index: padIndex,
-        length_beats: pad.lengthBeats,
-        scale_root: pad.scaleRoot,
-        scale_type: pad.scaleType,
-        mode: pad.mode,
-        steps: pad.steps.map((step) => {
-          const notes = buildSequencerStepChordMidiNotes(step.note, step.chord, pad.scaleRoot, pad.mode);
-          return {
-            note: notes.length === 0 ? null : notes.length === 1 ? notes[0] : notes,
-            hold: step.hold,
-            timing_offset_percent: step.timingOffsetPercent ?? 0,
-            strum_direction: step.strumDirection ?? "off",
-            strum_spread_percent: step.strumSpreadPercent ?? 0,
-            velocity: normalizeMidiVelocity(step.velocity),
-          };
-        }),
-      })),
+      pads: track.pads.map(stepPadConfig),
     };
   });
   const drummerRowTracks = resolvedState.drummerTracks.flatMap((drummerTrack) =>
@@ -215,6 +197,7 @@ export function compileSequencerConfig(
     },
     bindings,
   );
+  identifyGuidePatterns(resolvedState, bindings, config);
   if (!exportMode && singer) prepareSingerPlayback(resolvedState, bindings, singer, config, previews);
   return config;
 }

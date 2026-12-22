@@ -26,7 +26,32 @@ Keep performance 41, recovery 23, clip 13 for vocal definitions and the existing
 4. [Schedule sources](../../singer/ensemble.py) separately for each row. Doubled uses the number of distinct banks in the row, Hybrid the smaller of four and the row size, Independent the row size. Within a bank rotate doubles through that row’s neural sources. Use the part ordinal and member position for variation. Apply gain after synthesis and pan symmetrically within each part, centering a singleton. Preserve the existing global gain law. Count completed singers across all rows.
 5. Keep mixed audio in one stereo take. The final key includes resolved pitches, banks and gains. The mono neural cache excludes gains and live width. Changing gain can reuse resident sources. The selected stereo recording is the durable audio identity. Playback, native bundles and CSD exports use the same key. No extra playback lanes, rack instances, MIDI streams or work at refill boundaries are required.
 
-Independent rhythms, chord following, voice leading, editable generated notes, vocal ranges and per-part buses remain outside this release.
+Independent rhythms, editable generated notes and per-part buses remain outside this release.
+
+## Reference patterns and voice leading
+
+The optional fields below extend harmony v1. Omission retains the original parallel pitches and audio keys. See the [listening exercise](../../documentation/performance/score_sequencers.md#follow-a-bassline-or-chords) and [rack reference](../../documentation/supplied/solo_singer.md#guide-the-backing-singers).
+
+| Field | Contract |
+| --- | --- |
+| `voiceLeading` | `parallel` by default, `smooth` or `adaptive`. Works independently of a guide. |
+| `reference` | Optional choice of `trackId`, `kind` (`score` or `sequencer`), `interpretation` (`bass` or `chords`) and exactly one pattern identity. |
+| `patternId` | Stable clip definition ID. Browser and portable CLI map it to the matching wire pad with `pattern_id` when compiling the current snapshot. |
+| `padIndex` | Physical pad 0–7 for a legacy source. Never use this as a fallback for a missing named pattern. |
+
+The [editor](../../frontend/src/lib/singerReference.ts) derives the guide from the working arrangement. Standalone preparation sends only one guide pad. Playback and CSD export resolve its notes from their own compiled snapshot. A guide supplies authored pitches even when muted. The guide repeats from the start of each vocal pad on the shared subunit clock. It is independent of the guide lane’s playback order, repetitions, placement shifts and live launch state. Vocal clip shifts carry the harmony along. No per-block harmony work or recursive synthesis occurs.
+
+The [voicing planner](../../backend/app/services/singer_voicing.py) samples the latest attack at each original note onset. It groups simultaneous attacks, includes sustained Score notes at the attack and holds the result through rests. Before the first attack, use the vocal settings alone. For bass, prefer the diatonic root triad, then a triad containing the bass and sung pitch. A chromatic bass outside the scale gets a root and fifth. For written chords, use their pitch classes directly. A single pitch class falls back to bass inference.
+
+At each attack, search for an ordered assignment around the requested intervals, keeping the authored melody fixed. Minimize displacement from the interval targets, close clashes and deviations from known registers. Smooth and Adaptive also penalize movement from the preceding voicing within the phrase. Adaptive places greater weight on retaining pitches. Shared-note syllables keep one voicing. The output uses the existing section protocol.
+
+The [source catalog](../../backend/app/data/singer_voice_ranges.yaml) pins the model digest. Comfortable and extended endpoints are inclusive. The extended span contains the comfortable span. Both influence candidate ranking, with a higher cost outside the extended span. Neither changes the melody or imposes a hard limit on strict parallel harmony. CHiAKi uses the recommendation in the pinned bank readme. Leave unreviewed voices null until the listener supplies both spans. Update their source to `listening`, run the [catalog tests](../../backend/tests/test_singer_voice_ranges.py) and rebuild the application. No user-facing range editor or automatic inference is involved.
+
+### Reference lifetime
+
+- Recompute from musical data after guide edits. Invalidate editor previews and abort outstanding preparation when that data changes. A different resolved pitch sequence requires a different take. Unchanged results, including renames, may reuse verified audio.
+- Warn on direct track removal. Missing, detached, empty and self-referential guides fail preparation. Preserve unresolved identities for repair or undo. Never substitute the next slot, another track on the channel or a same-name replacement. Recovery and native archives retain authored intent. As with other failed live edits, a previously running configuration stays intact until a valid replacement is ready.
+- [Planner tests](../../backend/tests/test_singer_voicing.py), [export tests](../../backend/tests/test_singer_exports.py) and [rack tests](../../frontend/src/components/sequencer/SingerRack.test.tsx) cover both guide types, changes, deletion, restoration and stale selection rejection.
 
 ## Verification and reproduction
 

@@ -1,3 +1,4 @@
+import { confirmTrackDelete } from "../../lib/confirmTrackDelete";
 import { SEQUENCER_UI_COPY } from "../sequencer/sequencerUiCopy";
 import { ScratchToggle } from "../sequencer/KeyboardScratchpad";
 import { foldCopy, InstrumentOverview, useInstrumentFolds } from "./InstrumentOverview";
@@ -1065,7 +1066,7 @@ export function ClipArranger({ editedNames, projected, impact, songEdits = [], o
         const copy = arpeggiatorCopy(language);
         const warning = selectedRow?.arp && selectedLane.source === "arpeggiator" && selectedRow.lanes.length > 1
           ? " " + (arpTarget(selectedLane, selectedRow.arp, bindings) ? copy.direct : copy.orphan) : "";
-        confirmDelete(c.removeTrack, selectedTrack?.name, () => onRemoveLane(selectedLane.id), labels.confirmRemoveTrack(selectedTrack?.name ?? selectedLane.id) + warning);
+        confirmTrackDelete(selectedLane.id, c.removeTrack, selectedTrack?.name, () => onRemoveLane(selectedLane.id), labels.confirmRemoveTrack(selectedTrack?.name ?? selectedLane.id) + warning);
       }}>{c.removeTrack}</button>
     </div>
   );

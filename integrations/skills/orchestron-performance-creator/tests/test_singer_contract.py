@@ -90,3 +90,23 @@ def test_harmony_survives_portable_runtime_projection():
     set_authored_version(config)
     assert config["version"] == 41 and config["instruments"][0]["singer"] == expected
     assert build_runtime_config(config)["score_tracks"][0]["instrument_id"] == "lead"
+
+
+def test_guided_pattern_identity_survives_runtime_projection():
+    config = deepcopy(FIXTURE["config"])
+    normalize_performance_config(config, [{"id": "piano", "name": "Piano", "always_on": False}])
+    config["sequencer"]["clipArrangement"] = deepcopy(FIXTURE["clip"])
+    lane = config["sequencer"]["clipArrangement"]["lanes"][0]
+    guide = lane["definitions"][0]
+    reference = dict(trackId=lane["id"], kind="score", patternId=guide["id"], interpretation="bass")
+    binding = deepcopy(config["instruments"][0])
+    binding.update(id="harmony-consumer", midiChannel=9)
+    binding["singer"]["harmony"] = dict(
+        version=1, method="diatonic", reference=reference, voiceLeading="smooth",
+        parts=[dict(interval=0, levelDb=0), dict(interval=2, levelDb=-3)],
+    )
+    config["instruments"].append(binding)
+    runtime = build_runtime_config(config)
+    assert runtime["score_tracks"][0]["pads"][0]["pattern_id"] == guide["id"]
+    reference["patternId"] = "removed"
+    assert "pattern_id" not in build_runtime_config(config)["score_tracks"][0]["pads"][0]

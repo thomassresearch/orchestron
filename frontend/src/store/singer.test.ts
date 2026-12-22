@@ -285,6 +285,28 @@ function singerVariations() {
   return { sequencer, instruments, lane, unused, verse, context };
 }
 
+it("blocks a missing guide only when its vocal part is requested and allows explicit detachment", () => {
+  const { sequencer, instruments, lane, context } = singerVariations();
+  const singer = instruments[0].singer!;
+  singer.harmony = {
+    version: 1,
+    method: "diatonic",
+    voiceLeading: "smooth",
+    reference: { trackId: "removed", kind: "sequencer", patternId: "bass", interpretation: "bass" },
+    parts: [{ interval: 0, levelDb: 0 }, { interval: 2, levelDb: -3 }],
+  };
+  const compile = () =>
+    compileSequencerConfig(sequencer, instruments, "runtime", true, () => "limit", undefined, null, context);
+  expect(compile).toThrow("Reference missing");
+  const clips = lane.clips;
+  lane.clips = [];
+  expect(compile().score_tracks![0].pads.every(p => !p.vocals)).toBe(true);
+  lane.clips = clips;
+  expect(compile).toThrow("Reference missing");
+  delete singer.harmony.reference;
+  expect(compile().score_tracks![0].pads[1].vocals).toBeDefined();
+});
+
 it("skips an unplaced Singer variation without changing saved lyrics, slot numbers or export", () => {
   const { sequencer, instruments, lane, unused, verse, context } = singerVariations();
   const snapshot = structuredClone(lane);
@@ -365,6 +387,8 @@ it("retains dedicated harmony, preset edits and a custom scale in dormant rack a
     version: 1,
     method: "diatonic",
     scale: { root: "D", mode: "dorian" },
+    voiceLeading: "adaptive",
+    reference: { trackId: "unavailable", kind: "score", patternId: "verse", interpretation: "bass" },
     parts: [
       { interval: 0, levelDb: 0, voiceDigest: singer.voices[0].digest },
       { interval: -2, levelDb: -4.5 },
@@ -382,4 +406,46 @@ it("retains dedicated harmony, preset edits and a custom scale in dormant rack a
     });
     expect(normalizePersistedSequencerInstruments(state.sequencerInstruments, patches, null)[0].singer).toEqual(expected);
   }
+});
+
+it("tags selected Score definitions by ID across clip reordering and removes deleted guide data", async () => {
+  const { guidePayload } = await import("../lib/singerReference");
+  const { sequencer, instruments, lane, unused, verse } = singerVariations();
+  const singer = instruments[0].singer!;
+  const reference = {
+    trackId: lane.id,
+    kind: "score",
+    patternId: verse.id,
+    interpretation: "chords",
+  } as const;
+  // This second binding consumes the Score as notes, independent of the Score's own voice.
+  const guideBinding = {
+    ...instruments[0],
+    id: "consumer",
+    midiChannel: 15,
+    singer: {
+      ...singer,
+      harmony: {
+        version: 1 as const,
+        method: "diatonic" as const,
+        reference,
+        parts: [
+          { interval: 0, levelDb: 0 },
+          { interval: 2, levelDb: -3 },
+        ],
+      },
+    },
+  };
+  const all = [...instruments, guideBinding];
+  const config = () => compileSequencerConfig(sequencer, all, "export", true, () => "limit").score_tracks![0];
+  const payload = () => guidePayload(sequencer, all, guideBinding.id, reference);
+  expect(config().pads[1].pattern_id).toBe(verse.id);
+  expect(payload()?.reference_score?.pads[0].notes).toEqual(config().pads[1].notes);
+  lane.definitions.reverse();
+  expect(config().pads[0].pattern_id).toBe(verse.id);
+  expect(config().pads[1].pattern_id).toBeUndefined();
+  lane.definitions = [unused];
+  lane.clips = [];
+  expect(payload()).toBeNull();
+  expect(config().pads[0].pattern_id).toBeUndefined();
 });

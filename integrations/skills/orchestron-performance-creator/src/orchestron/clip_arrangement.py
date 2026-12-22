@@ -339,6 +339,18 @@ def attach_schedules(wire, schedules, end, config=None):
     lanes = config.get("sequencer", {}).get("clipArrangement", {}).get("lanes", [])
     explicit = {lane["id"]: lane["instrumentId"] for lane in lanes
                 if lane.get("instrumentId")}
+    # Match the browser's guide projection. Missing definitions stay unresolved.
+    guides = set()
+    for binding in config.get("instruments", []):
+        ref = (binding.get("singer") or {}).get("harmony", {}).get("reference")
+        if ref and ref.get("patternId"):
+            guides.add((ref["kind"], ref["trackId"], ref["patternId"]))
+    guide_slots = {
+        (lane["id"], index): pattern["id"]
+        for lane in lanes if guides
+        for index, pattern in enumerate(d for d in lane["definitions"] if d["kind"] == "pattern")
+        if (lane["source"], lane["id"], pattern["id"]) in guides
+    }
     # Older single-lane songs identify their rack instrument by an unambiguous direct channel.
     channels = {}
     for binding in config.get("instruments", []):
@@ -353,6 +365,11 @@ def attach_schedules(wire, schedules, end, config=None):
                 identity = next((key for key in sorted(schedules, key=len, reverse=True) if identity.startswith("drumrow:" + key + ":")), identity)
             if identity in schedules:
                 if key in ("tracks", "score_tracks"):
+                    if guides:
+                        for pad in track["pads"]:
+                            pattern_id = guide_slots.get((track["track_id"], pad["pad_index"]))
+                            if pattern_id:
+                                pad["pattern_id"] = pattern_id
                     owner = explicit.get(identity) or channels.get(track["midi_channel"])
                     if owner:
                         track["instrument_id"] = owner
