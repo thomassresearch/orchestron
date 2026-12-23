@@ -17,6 +17,10 @@ German, French or Spanish, following the GUI language. Use it from the Score pat
 
 ![English syllable preview with the last syllable held for two notes](../../screenshots/singer-english-preview.png)
 
+**Prepare vocals** shows a progress bar beside the button as soon as you click it. The counter shows how many parts are ready, one per singer per phrase. For one singer and one phrase, the bar moves while the counter reads **0 / 1**. When the take is ready, the bar disappears and **Audition phrase** becomes available. **Cancel** stops preparation.
+
+![Preparing one solo phrase with the progress bar and Cancel beside Prepare vocals](../../screenshots/singer-prepare-progress.png)
+
 After **Apply lyrics**, check the [words below the notes in Arrange](multitrack_arranger.md#edit-a-pattern). Zoom in to read closely spaced words. A word held over several notes appears once.
 
 ### Edit an existing line
@@ -55,18 +59,26 @@ Drag the divider above the pattern toolbar up to enlarge the whole editor. **Exp
 ### Time two words on one note
 
 1. Select one long note and click the pencil in **Lyrics**. If the line already has words, choose **Selected notes**. Type `comes down`, leave **Share notes between syllables** checked and choose **Apply lyrics**. Both words now share the same pitch. The second starts halfway through the note.
-2. Drag **down** to the right to hold **comes** longer. The gold edge marks a start inside the note. To place it exactly, select **down**, set **Start within note (%)** to `62.5` and press Enter. The two words keep their proportions when you resize the note.
+2. Drag the edge between **comes** and **down** to the right to hold **comes** longer. The gold edge marks a start inside the note. To place it exactly, select **down**, set **Start within note (%)** to `62.5` and press Enter. The two words keep their proportions when you resize the note.
 3. Choose **Prepare vocals** and listen with **Audition phrase**. If the consonants sound rushed, move the boundary earlier or lengthen the note.
 
 ![Two words sharing G4 with the pronunciation menu open on the second word](../../screenshots/singer-lyric-menu.png)
 
-You can move a syllable between its neighbours, including across a pitch change. When two notes touch, the previous syllable can continue until the new start. A dash marks a silent note. A separate `+` in the text holds a syllable onto the next touching note. With a label focused, use Left or Right for steps of 5% of the note. Escape cancels a drag.
+Drag either side of a shared edge to move just that boundary, including across a pitch change. When two notes touch, the previous syllable can continue until the new start. A dash marks a silent note. A separate `+` in the text holds a syllable onto the next touching note. With a label focused, use Left or Right to move its start in steps of 5% of the note. Escape cancels a drag.
 
 If the previous syllable would carry over too briefly to sing, the next syllable snaps to the start of the note. For example, at 120 BPM, setting **ol** in *Car-ol-ine* to `0.38` on a quarter note leaves less than two milliseconds for **Car**. **Start within note (%)** returns to `0`. Playback and export also handle these tiny holds in older patterns without changing the saved lyrics or MIDI notes.
 
 ![The ol syllable in Caroline starts at zero percent on the second G4](../../screenshots/singer-syllable-snap.png)
 
 For a chord, select the complete melody and choose **Sing selected notes only**. The other pitches remain available to ordinary instruments. To keep surplus words for later, clear **Share notes between syllables** before applying. Select free notes, choose an unassigned syllable and use **Link to selected notes**. A broken continuation needs an explicit attack.
+
+### Move a whole word
+
+Try `Go go go for it` on one long note. Drag the centre of the third **go** to the left. Both edges move together, so the word keeps its duration. The previous **go** gets shorter and **for** gets longer. Drag right to do the reverse. The outline previews the new timing. Release to keep the change or press Escape to cancel.
+
+![The outline shows the third “go” moving earlier to give “for” more time](../../screenshots/singer-word-drag.png)
+
+Drag the centre of any syllable to move all the syllables of a word together across touching notes. The pitches and note lengths stay in place. At a rest or phrase break, the first word keeps its start and the last word keeps its end. Dragging either word adjusts the time it shares with its neighbour. A word alone in a phrase stays in place.
 
 ### Correct the performance
 

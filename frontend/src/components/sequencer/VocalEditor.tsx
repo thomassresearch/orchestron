@@ -1,5 +1,5 @@
 import { singerLayout,requiresGuide } from "../../lib/singerChoir";
-import { Pencil } from "lucide-react";
+import { LoaderCircle, Pencil } from "lucide-react";
 import { useEffect, useId, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { singerAuthoring, singerBase, singerRequest, type Phrase } from "../../api/singer";
 import { guidePayload } from "../../lib/singerReference";
@@ -62,6 +62,7 @@ type Props = {
 };
 type LyricDraft = { full: boolean; whole: string; partial: string };
 type Choices = NonNullable<Vocals["compatibilityChoices"]>;
+type Progress = { completed: number; total: number };
 
 function* earlierVocals(trackId: string, key: string | null, pastPads?: ScorePadState[]) {
   if (pastPads) {
@@ -185,7 +186,7 @@ function VocalEditor({
   const requested = binding?.singer?.count ?? 1;
   const roster = singerLayout(binding?.singer).active;
   const pin = roster[0];
-  const [progress, report] = useState({ completed: 0, total: 0 });
+  const [progress, report] = useState<Progress>();
   const voice = voices?.find((p) => !pin || pin.digest === p.digest);
   const layout = useMemo(() => binding?.singer ? expressionParts(binding.singer, binding.id, voices) : undefined,
     [binding, voices]);
@@ -214,6 +215,10 @@ function VocalEditor({
   const audio = usePatternAudition(track.id, clipKey, track.activePad, setError);
   const [review, setReview] = useState<Choices>();
   const [busy, setBusy] = useState(false);
+  const progressRow = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    if (busy) progressRow.current?.scrollIntoView?.({ block: "nearest" });
+  }, [busy, progress?.total]);
   const [phrases, show] = useState<Phrase[]>([]);
   const [phrase, index] = useState(0);
   const request = useRef<AbortController>();
@@ -415,7 +420,7 @@ function VocalEditor({
     const controller = new AbortController();
     request.current?.abort();
     request.current = controller;
-    report({ completed: 0, total: 0 });
+    report(check ? undefined : { completed: 0, total: 0 });
     let poll: number | undefined;
     setBusy(true);
     setError("");
@@ -435,16 +440,19 @@ function VocalEditor({
         if (!controller.signal.aborted) setReview(reviews.flatMap((r) => r.choices));
       } else {
         const token = crypto.randomUUID().replace(/-/g, "");
-        if (requested > 1)
-          poll = window.setInterval(() => {
-            singerRequest<typeof progress>("progress/" + token, undefined, controller.signal)
-              .then((p) => {
-                if (!controller.signal.aborted && p.total > 0) report(p);
-              })
-              .catch(() => {
-                /* The prepare request owns errors and cancellation. */
-              });
-          }, 650);
+        async function refreshProgress() {
+          if (controller.signal.aborted) return;
+          try {
+            const p = await singerRequest<Progress>("progress/" + token, undefined, controller.signal);
+            if (!controller.signal.aborted && p.total > 0) {
+              report(last => last?.total === p.total && last.completed === p.completed ? last : p);
+            }
+          } catch {
+            /* The prepare request owns errors and cancellation. */
+          }
+          if (!controller.signal.aborted) poll = window.setTimeout(refreshProgress, 650);
+        }
+        poll = window.setTimeout(refreshProgress, 650);
         const result = await singerRequest<{ phrases: Phrase[] }>(
           "prepare",
           { ...wire, takes: stored, progress_token: token },
@@ -472,8 +480,9 @@ function VocalEditor({
         setError(message);
       }
     } finally {
-      window.clearInterval(poll);
+      window.clearTimeout(poll);
       if (!controller.signal.aborted) setBusy(false);
+      controller.abort();
     }
   }
   const playing = phrases[phrase];
@@ -611,12 +620,6 @@ function VocalEditor({
               <>
                 {" "}
                 · {copy("takes")} {playing.neural}
-              </>
-            )}
-            {busy && progress.total > 0 && (
-              <>
-                {" "}
-                · <progress max={progress.total} value={progress.completed} /> {progress.completed}/{progress.total}
               </>
             )}
           </span>
@@ -837,14 +840,30 @@ function VocalEditor({
             {copy("prepare")}
           </button>
           {busy && (
-            <button
-              onClick={() => {
-                request.current?.abort();
-                setBusy(false);
-              }}
-            >
-              {copy("cancel")}
-            </button>
+            <div ref={progressRow} className="flex max-w-full items-center gap-2">
+              {progress && (
+                <span role="status" className="flex min-w-0 items-center gap-2 tabular-nums text-teal-200">
+                  <LoaderCircle aria-hidden="true" size={15} className="shrink-0 motion-safe:animate-spin" />
+                  <span>{copy("rendering")}</span>
+                  <progress
+                    className="singer-progress h-2 w-28 min-w-12 overflow-hidden rounded-full accent-teal-400"
+                    aria-label={copy("rendering")}
+                    max={progress.total || undefined}
+                    value={progress.total > 1 || progress.completed > 0 ? progress.completed : undefined}
+                  />
+                  {progress.total > 0 && <span className="whitespace-nowrap">{progress.completed} / {progress.total}</span>}
+                </span>
+              )}
+              <button
+                className="shrink-0 whitespace-nowrap"
+                onClick={() => {
+                  request.current?.abort();
+                  setBusy(false);
+                }}
+              >
+                {copy("cancel")}
+              </button>
+            </div>
           )}
           <button
             disabled={!audio.playing && (!audio.available || guide === null || busy || !!problem || !v.words.length || !!draft)}

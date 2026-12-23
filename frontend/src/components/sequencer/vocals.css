@@ -37,10 +37,25 @@
   user-select: none; font-weight: 500;
 }
 .singer-strip button[data-attack=true] {
-  cursor: ew-resize; touch-action: none; background: #163747; border-left: 2px solid #22d3ee;
+  background: #163747; box-shadow: inset 2px 0 #22d3ee;
 }
 .singer-strip button[data-active=true] { background: #115e59; color: #f0fdfa; }
-.singer-strip button[data-shared=true] { border-left: 2px solid #fbbf24; }
+.singer-strip button[data-shared=true] { box-shadow: inset 2px 0 #fbbf24; }
+.singer-strip button[aria-haspopup=menu]:enabled { cursor: grab; touch-action: none; }
+.singer-strip button[aria-haspopup=menu]:active { cursor: grabbing; }
+.singer-strip [data-edge] { position: absolute; inset-block: 0; width: min(8px, 24%); cursor: ew-resize; }
+.singer-strip [data-edge=left] { left: 0; }
+.singer-strip [data-edge=right] { right: 0; }
+.singer-strip [data-edge]:hover { background: #99f6e44d; }
+.singer-strip .singer-word-preview {
+  position: absolute; inset-block: 0; z-index: 2; pointer-events: none; overflow: hidden;
+  text-align: center; text-overflow: ellipsis; line-height: 34px; white-space: nowrap; font-weight: 600;
+  background: #163747; color: #e2e8f0; box-shadow: inset 2px 0 #fbbf24;
+}
+.singer-strip .singer-word-preview[data-moving=true] {
+  line-height: 30px; box-shadow: none;
+  background: #115e59; color: #f0fdfa; border: 2px solid #5eead4; border-radius: 4px;
+}
 .singer-panel .singer-strip button:disabled { opacity: 1; }
 .singer-strip button[data-silent=true] { opacity: .45; }
 .singer-strip button[data-silent=false] { z-index: 1; }
@@ -102,6 +117,19 @@
 .singer-progress[value]::-webkit-progress-bar { background: #334155; }
 .singer-progress[value]::-webkit-progress-value { background: #2dd4bf; }
 .singer-progress[value]::-moz-progress-bar { background: #2dd4bf; }
+.singer-panel .singer-progress:indeterminate {
+  appearance: none; border: none;
+  background: linear-gradient(#2dd4bf, #2dd4bf) center / 38% 100% no-repeat #334155;
+}
+.singer-panel .singer-progress:indeterminate::-webkit-progress-bar { background: transparent; }
+.singer-panel .singer-progress:indeterminate::-moz-progress-bar { background: transparent; }
+@keyframes singer-preparing {
+  from { background-position: left; }
+  to { background-position: right; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .singer-panel .singer-progress:indeterminate { animation: singer-preparing 1s ease-in-out infinite alternate; }
+}
 
 .singer-phones { display: flex; flex-wrap: wrap; gap: 4px; }
 .singer-phones button { display: flex; gap: 6px; align-items: center; }

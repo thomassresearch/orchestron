@@ -3,7 +3,7 @@ import { singerRepairFixture } from "../../../tests/singerRepairFixture";
 import { maxDockHeight } from "./DockDivider";
 import { emptyClipHistory, recordClipEdit, replayClipEdit } from "../../lib/clipArranger/history";
 import type { ClipArrangement } from "../../lib/clipArranger/model";
-import { readiness } from "../../lib/singerLyrics";
+import { previewLyrics, readiness } from "../../lib/singerLyrics";
 import { badgeMime, useScratchpad } from "../../lib/keyboardScratchpad";
 import { confirmDelete } from "../../lib/confirmDelete";
 import { useState } from "react";
@@ -522,6 +522,89 @@ it("keeps a 10000-note lyric strip bounded to the visible beats", () => {
   const labels=document.querySelectorAll(".singer-strip button");
   expect(labels.length).toBeGreaterThan(5);
   expect(labels.length).toBeLessThan(100);
+});
+
+it("previews a whole word, commits once, and resizes only the chosen edge", () => {
+  const commit = vi.fn(), initial = [note()];
+  render(<Harness initial={initial} commit={commit} />);
+  fireEvent.click(screen.getByRole("button", { name: /Show vocal editor/ }));
+  fireEvent.click(screen.getByRole("button", { name: "Add lyrics" }));
+  fireEvent.change(screen.getByRole("textbox", { name: "Lyrics" }), { target: { value: "go on with it" } });
+  fireEvent.click(screen.getByText("Apply lyrics"));
+  const word = screen.getByRole("button", { name: "on" });
+  word.setPointerCapture = vi.fn();
+  const positions = () => (commit.mock.lastCall![0] as ScorePadState).vocals!.words.map(w => w.syllables[0].startPosition ?? 0);
+  const begin = (target: Element) => {
+    fireEvent.pointerDown(target, { button: 0, clientX: 100 });
+    fireEvent.pointerMove(word, { clientX: 96 });
+  };
+  const end = () => fireEvent.pointerUp(word, { button: 0, clientX: 96 });
+  begin(word);
+  expect(document.querySelector(".singer-word-preview")?.textContent).toBe("on");
+  fireEvent.keyDown(word, { key: "Escape" });
+  end();
+  expect(document.querySelector(".singer-word-preview")).toBeNull();
+  expect(commit).toHaveBeenCalledTimes(1);
+  begin(word);
+  end();
+  expect(commit).toHaveBeenCalledTimes(2);
+  expect(positions()).toEqual([0, 1875, 4375, 7500]);
+  begin(word.querySelector("[data-edge=right]")!);
+  end();
+  expect(positions()).toEqual([0, 1875, 3750, 7500]);
+  begin(word.querySelector("[data-edge=left]")!);
+  end();
+  expect(positions()).toEqual([0, 1250, 3750, 7500]);
+});
+
+it.each([[1, 1], [1, 3], [4, 8]])("shows progress for %i singer(s) across %i parts and stops polling on cancel", async (count, total) => {
+  const sequencer = defaultSequencerState();
+  const track = defaultScoreTrack(1, sequencer.timing);
+  const notes = [note()];
+  const words = previewLyrics("go", notes, "arpabet-1").words!;
+  const pad: ScorePadState = { ...track.pads[0], notes, vocals: { version: 1, language: "en", words } };
+  useAppStore.setState({
+    sequencer: { ...sequencer, scoreTracks: [track] },
+    sequencerInstruments: [{ id: "lead", patchId: "voice", midiChannel: track.midiChannel, level: 10,
+      effectRoutes: [], effectSourceIds: [], singer: { version: 1, voices: [], count } }],
+    patches: [{ id: "voice", name: "Voice", description: "", is_template: false, always_on: false, has_singer: true,
+      instrument_type: "melody", audio_inlet_names: [], audio_outlet_names: [], schema_version: 1, updated_at: "" }],
+  });
+  let token = "";
+  let signal: AbortSignal | undefined;
+  const fetch = vi.fn(async (url: string, init: RequestInit) => {
+    if (url.endsWith("/prepare")) {
+      token = JSON.parse(String(init.body)).progress_token;
+      signal = init.signal!;
+      return new Promise<Response>(() => {});
+    }
+    if (url.includes("/progress/")) return Response.json({ completed: total - 1, total });
+    return Response.json({ voices: [] });
+  });
+  vi.stubGlobal("fetch", fetch);
+  vi.useFakeTimers();
+  try {
+    render(<PerformanceEditorProvider><ScoreEditor track={track} padIndex={0} pad={pad} soundingPad={-1}
+      language="english" onCommit={vi.fn()} /></PerformanceEditorProvider>);
+    fireEvent.click(screen.getByRole("button", { name: "Prepare vocals" }));
+    const bar = screen.getByRole("progressbar", { name: "Rendering vocals" }) as HTMLProgressElement;
+    expect(bar.hasAttribute("value")).toBe(false);
+    expect(token).toMatch(/^[a-f0-9]{32}$/);
+    await act(() => vi.advanceTimersByTimeAsync(650));
+    expect(fetch).toHaveBeenCalledWith("/api/singer/progress/" + token, { signal });
+    expect(screen.getByText(`${total - 1} / ${total}`)).toBeTruthy();
+    expect(bar.max).toBe(total);
+    expect(bar.value).toBe(total - 1);
+    expect(bar.hasAttribute("value")).toBe(total > 1);
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(signal?.aborted).toBe(true);
+    expect(screen.queryByRole("progressbar")).toBeNull();
+    const calls = fetch.mock.calls.length;
+    await act(() => vi.advanceTimersByTimeAsync(2000));
+    expect(fetch).toHaveBeenCalledTimes(calls);
+  } finally {
+    vi.useRealTimers();
+  }
 });
 
 it("places two words on one note, cancels and commits a drag, then edits the right word from its menu", async () => {

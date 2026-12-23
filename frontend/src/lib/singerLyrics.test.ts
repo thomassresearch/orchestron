@@ -1,7 +1,7 @@
 import { singerRepairFixture } from "../../tests/singerRepairFixture";
 import { describe, expect, it } from "vitest";
 import { pasteScoreNotes, readVocals, retainLyrics, type Vocals } from "./singer";
-import { moveAttack } from "./singerTiming";
+import { applyWordMove, lyricSpans, moveAttack, moveWord } from "./singerTiming";
 import {
   assignLyrics,
   demoLyrics,
@@ -182,6 +182,87 @@ describe("Lyrics within notes", () => {
     expect(() => readVocals({ ...v, silentNoteIds: ["0"] }, notes)).toThrow();
     second.noteIds = [];
     expect(() => readVocals(v, notes)).toThrow();
+  });
+});
+
+describe("Moving whole words", () => {
+  function shift(v: Vocals, index: number, delta: number, melody = notes) {
+    const result = moveWord(v.words[index], lyricSpans(melody, links(v)), delta, 0.005);
+    if (!result) return v;
+    const updated = applyWordMove(v, result.changes);
+    expect(readVocals(updated, melody).vocals).toEqual(updated);
+    expect(readiness(melody, updated)).toBeUndefined();
+    return updated;
+  }
+  const positions = (v: Vocals) => v.words.flatMap(w => w.syllables.map(s => s.startPosition ?? 0));
+  const oneNote = notes.slice(0, 1);
+  const shared = () => ({ ...blank, words: previewLyrics("go on with it", oneNote, "a", { fit: true }).words! });
+
+  it("trades time between neighbours, fixes the outside ends and never crosses another word", () => {
+    const v = shared();
+    expect(positions(shift(v, 1, -10, oneNote))).toEqual([0, 1500, 4000, 7500]);
+    expect(positions(shift(v, 1, 10, oneNote))).toEqual([0, 3500, 6000, 7500]);
+    expect(positions(shift(v, 0, 10, oneNote))).toEqual([0, 3500, 5000, 7500]);
+    expect(positions(shift(v, 3, -10, oneNote))).toEqual([0, 2500, 5000, 6500]);
+    const limited = positions(shift(v, 1, 500, oneNote));
+    expect(limited[2]).toBeLessThan(7500);
+    expect(limited[2] - limited[1]).toBe(2500);
+    expect(positions(v)).toEqual([0, 2500, 5000, 7500]);
+  });
+
+  it("keeps all syllables together across pitches and preserves the rest of the performance", () => {
+    const v: Vocals = { ...blank, words: parse("sing a-long now"), expression: [{ noteId: "1", pitchCents: [[0, 20], [10000, 0]] }] };
+    v.words[1].syllables[0].overrides = [{ alphabet: "a", phones: ["ah"] }];
+    const early = shift(v, 1, -20);
+    expect(positions(early)).toEqual([0, 8000, 8000, 8000]);
+    expect(early.words.flatMap(w => w.syllables.map(s => s.noteIds))).toEqual([["0"], ["0","1"], ["1","2"], ["2","3"]]);
+    expect(shift(early, 1, 20)).toEqual(v);
+    expect(shift(v, 1, 1)).toBe(v);
+    const held = { ...blank, words: parse("a long + day") };
+    expect(shift(held, 1, 25).words.map(w => w.syllables[0].noteIds)).toEqual([["0","1"], ["1","2","3"], ["3"]]);
+  });
+
+  it("respects phrase breaks, rests, and isolated words", () => {
+    const v = shared();
+    v.words[2].breakBefore = true;
+    expect(positions(shift(v, 1, 10, oneNote))).toEqual([0, 3500, 5000, 7500]);
+    expect(positions(shift(v, 2, 10, oneNote))).toEqual([0, 2500, 5000, 8500]);
+    v.words[3].breakBefore = true;
+    expect(shift(v, 2, 10, oneNote)).toBe(v);
+    const gap = notes.map((n, i) => ({ ...n, startTicks: n.startTicks + (i < 2 ? 0 : 10) }));
+    const line = { ...blank, words: parse("sing on stay here") };
+    expect(positions(shift(line, 1, 10, gap))).toEqual([0, 1000, 0, 0]);
+    expect(positions(shift(line, 2, 10, gap))).toEqual([0, 0, 0, 1000]);
+  });
+
+  it("moves in musical time across unequal note lengths without taking over silent pitches", () => {
+    const melody = [
+      { ...notes[0], durationTicks: 50 },
+      { ...notes[1], startTicks: 50, durationTicks: 150 },
+      notes[2],
+    ];
+    const silent = { ...notes[3], startTicks: 0, durationTicks: 300, pitch: 48 };
+    const v = { ...blank, words: previewLyrics("hold me close", melody, "a").words!, silentNoteIds: [silent.id] };
+    const moved = shift(v, 1, 15, [silent, ...melody]);
+    expect(positions(moved)).toEqual([0, 1000, 1500]);
+    expect(moved.silentNoteIds).toEqual([silent.id]);
+    expect(moved.words.map(w => w.syllables[0].noteIds)).toEqual([["0", "1"], ["1", "2"], ["2"]]);
+  });
+
+  it("drops a hold when a second syllable rounds to the note start after snapping the whole word", () => {
+    const melody = [notes[0], { ...notes[1], durationTicks: 25 },
+      { ...notes[2], startTicks: 125 }, { ...notes[3], startTicks: 225 }];
+    const words = parse("hold me-lo now");
+    const [hold, me, lo] = words.flatMap(w => w.syllables);
+    hold.noteIds.push("1");
+    me.startPosition = 4003;
+    me.noteIds.push("2");
+    lo.startPosition = 1001;
+    // Snapping "me" to tick 100 puts "lo" at 125.0025, stored as 0% of note 2.
+    const moved = shift({ ...blank, words }, 1, -9, melody);
+    expect(moved.words[1].syllables.map(s => [s.noteIds, s.startPosition])).toEqual([
+      [["1"], undefined], [["2"], undefined],
+    ]);
   });
 });
 
