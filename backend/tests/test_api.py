@@ -12443,9 +12443,12 @@ def test_dx7_opcode_import_and_save(tmp_path: Path) -> None:
         programs = [INIT_VOICE] * 31 + read_sysex(dump)
         grand = bytearray(INIT_VOICE)
         grand[0] = 127  # ROM3B program 2, OP6 rate 1.
+        effect = bytearray(INIT_VOICE)
+        effect[130] = 127  # Program 5 of 5.syx, pitch envelope level 1.
         timpani = bytearray(INIT_VOICE)
         timpani[4 * 21 + 6] = 127  # ROM3A program 20, OP2 level 3.
         programs[1] = grand
+        programs[4] = effect
         programs[19] = timpani
         programs[7] = horns
         programs[22] = extended

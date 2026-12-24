@@ -138,6 +138,23 @@ def test_extended_operator_envelope_renders_at_the_nominal_maximum(parameter):
     np.testing.assert_array_equal(play(127), nominal)
 
 
+def test_extended_pitch_envelope_round_trips_and_renders_at_the_nominal_maximum():
+    from backend.app.models.dx7 import write_sysex
+
+    voice = bytearray(INIT_VOICE)
+    voice[126:134] = bytes([127, 110, 127, 127, 127, 50, 110, 28])
+    assert read_sysex(write_sysex([bytes(voice)])) == [voice]
+
+    def play():
+        artifact, targets = compile_guitars([patch(voice)], mode="host", ksmps=32)
+        return render(artifact, targets, note_events([(0, 60, 112, .064)]), .16, mode="host")[0]
+
+    extended = play()
+    voice[126:134] = bytes([99, 99, 99, 99, 99, 50, 99, 28])
+    assert np.max(abs(extended)) > .001
+    np.testing.assert_array_equal(extended, play())
+
+
 def test_udo_emitted_once_shared_readonly_voice_and_per_note_state():
     artifact, targets = compile_guitars([patch(), patch()], mode="host")
     assert artifact.orc.count("opcode fm_dx7, ak,") == 1

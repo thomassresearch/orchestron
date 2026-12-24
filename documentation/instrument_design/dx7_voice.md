@@ -40,7 +40,7 @@ Expand **Pitch and modulation** for the voice-wide pitch envelope and LFO. Use *
 
 ## Import a Yamaha DX7 SysEx program
 
-To load a Yamaha DX7 **.syx** file, choose **Import SysEx** in the voice editor. A single-voice dump has one entry. A 32-voice bank lists each program by slot, name and algorithm. Select a program and click **Use voice** to bring it into the editor. The editor keeps imported operator envelope rates and levels up to 127. The graph and playback treat values above 99 as 99.
+To load a Yamaha DX7 **.syx** file, choose **Import SysEx** in the voice editor. A single-voice dump has one entry. A 32-voice bank lists each program by slot, name and algorithm. Select a program and click **Use voice** to bring it into the editor. The editor keeps imported operator and pitch envelope rates and levels up to 127. The graph and playback treat values above 99 as 99.
 
 ![Selecting an imported DX7 voice and its algorithm](../../screenshots/dx7_sysex_import.png)
 

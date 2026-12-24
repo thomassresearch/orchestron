@@ -169,8 +169,8 @@ opcode vcs_dx7_voice, ak, iikii[]o
  iPitchSpeed[] init 4
  iIdx = 0
  while iIdx < 4 do
-  iPitch[iIdx] = giDx7_pitchenv_tab[iVoice[130+iIdx]]/32
-  iPitchSpeed[iIdx] = giDx7_pitchenv_rate[iVoice[126+iIdx]]/21.3
+  iPitch[iIdx] = giDx7_pitchenv_tab[min(iVoice[130+iIdx], 99)]/32
+  iPitchSpeed[iIdx] = giDx7_pitchenv_rate[min(iVoice[126+iIdx], 99)]/21.3
   iIdx += 1
  od
  kPitchEnv init iPitch[3]

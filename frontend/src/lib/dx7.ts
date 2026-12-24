@@ -51,7 +51,7 @@ export function dx7Frequency(voice: number[], offset: number) {
 // Schematic stage widths. Rate follows the UDO's exponential speed scale.
 // Compress time so a fast attack and slow release can be seen together.
 export function dx7Envelope(voice: number[], offset: number, startLevel = 0) {
-  let x = 0, level = startLevel;
+  let x = 0, level = Math.min(startLevel, 99);
   const points = [{ x, level }];
   for (let stage = 0; stage < 4; stage++) {
     if (stage === 3) { x += 16; points.push({ x, level }); }
