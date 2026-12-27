@@ -488,6 +488,11 @@
                 "routing": "Insert"
               },
               {
+                "path": "supplied/foldover.md",
+                "summary": "Fold the peaks of a sine or triangle wave to add harmonics.",
+                "routing": "Insert"
+              },
+              {
                 "path": "supplied/bit_crusher.md",
                 "summary": "Add digital grit and a stepped, low-resolution texture.",
                 "routing": "Insert"

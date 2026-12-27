@@ -9128,6 +9128,8 @@ def test_waveguide_performance_csd_export_shares_udos(tmp_path: Path, event_sour
      {"sw_width": 1.5, "sw_mono": 0, "sw_delay": 12, "sw_output": -6}),
     ("bit_crusher", {"bc_bits": 2, "bc_downsample": 64, "bc_drive": 24, "bc_mix": 0, "bc_output": -24},
      {"bc_bits": 8, "bc_downsample": 4, "bc_drive": 0, "bc_mix": 1, "bc_output": -6}),
+    ("foldover", {"fo_fold": .75, "fo_symmetry": -.4, "fo_mix": .25},
+     {"fo_fold": .5, "fo_symmetry": 0, "fo_mix": 1}),
     ("vocoder", {"voc_detail": 128, "voc_gain": -24, "voc_makeup": 24, "voc_output_ratio": 7.5, "voc_dry_wet": .01},
      {"voc_detail": 80, "voc_gain": -6, "voc_makeup": 3, "voc_output_ratio": 4, "voc_dry_wet": .0001}),
     ("harmonizer", {"hz_interval1": -24, "hz_interval2": 24, "hz_level1": 0, "hz_level2": 1, "hz_mix": 1, "hz_output": 0},
@@ -9277,7 +9279,9 @@ def test_tenor_saxophone_native_roundtrip_preserves_legato_and_controls(tmp_path
 
 
 @pytest.mark.parametrize("event_source", ["midiFile", "score"])
-@pytest.mark.parametrize("fixture", ["stereo_delay", "parametric_equalizer", "stereo_flanger", "stereo_widener", "bit_crusher", "harmonizer", "granular_capture", "granular_clouds", "stereo_moog_filter", "autopanner", "trance_gate", "stereo_auto_wah_wah"])
+@pytest.mark.parametrize("fixture", ["stereo_delay", "parametric_equalizer", "stereo_flanger", "stereo_widener",
+                                     "bit_crusher", "foldover", "harmonizer", "granular_capture", "granular_clouds",
+                                     "stereo_moog_filter", "autopanner", "trance_gate", "stereo_auto_wah_wah"])
 def test_continuous_effect_create_save_and_performance_exports(tmp_path, event_source, fixture):
     import re
 
@@ -9341,6 +9345,9 @@ def test_continuous_effect_create_save_and_performance_exports(tmp_path, event_s
         values = dict(bc_bits=2, bc_downsample=64, bc_drive=24, bc_mix=0, bc_output=-24)
         controls = [("Bit Depth", 2, 16, 8), ("Downsample Factor", 1, 64, 4),
                     ("Drive (dB)", 0, 24, 0), ("Mix", 0, 1, 1), ("Output (dB)", -24, 0, -6)]
+    elif fixture == "foldover":
+        values = dict(fo_fold=.75, fo_symmetry=-.4, fo_mix=.25)
+        controls = [("Fold", 0, 1, .5), ("Symmetry", -1, 1, 0), ("Mix", 0, 1, 1)]
     elif fixture == "harmonizer":
         values = dict(hz_interval1=-24, hz_interval2=24, hz_level1=0, hz_level2=1, hz_mix=1, hz_output=0)
         controls = [("Voice 1 Interval (semitones)", -24, 24, 7), ("Voice 2 Interval (semitones)", -24, 24, 12),
@@ -9454,6 +9461,9 @@ def test_continuous_effect_create_save_and_performance_exports(tmp_path, event_s
             assert " delay " in csd
         elif fixture == "bit_crusher":
             assert csd.count(" fold ") == 2 and "floor(" in csd
+        elif fixture == "foldover":
+            assert all(c["update_mode"] == "live" for c in listed["performance_controllers"])
+            assert csd.count(" mirror ") == 2 and csd.count(" ntrpol ") == 2
         elif fixture == "harmonizer":
             assert csd.count(" pvscale ") == 4 and csd.count(" pvsynth ") == 4
         else:

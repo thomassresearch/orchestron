@@ -102,6 +102,10 @@ their own in-memory copy.
   live/offline rendering and native import/export. Its audio harness accepts a
   patch document and never loads examples from tests.
 
+- `foldover.patch.json` freezes the Continuous stereo wavefolder. A bipolar ramp
+  checks repeated reflections, asymmetric drive and dry/wet mixing. API tests
+  cover live control modes, native round trips and both CSD exports.
+
 - `stereo_delay.patch.json` freezes the continuous stereo delay with four performance
   controls. Sample-level tests cover dry preservation, echo timing/decay, stereo
   blending, overlapping input, fractional Beats, live/offline rendering and native

@@ -97,9 +97,9 @@ These nodes generate structured Csound conditionals; they are not ordinary opcod
 | --- | --- | --- | --- | --- |
 | clip | Csound | 4 (a, i, i, i) | 1 (a) | Signal clipper with selectable transfer curves. |
 | distort1 | Csound | 6 (a, k, k, k, k, i) | 1 (a) | Waveshaping distortion with configurable transfer curve. |
-| fold | Csound | 2 (a, k) | 1 (a) | Artificial foldover effect for audio signals. |
+| [fold](../supplied/bit_crusher.md) | Csound | 2 (a, k) | 1 (a) | Hold samples to reduce the effective sample rate. |
 | powershape | Csound | 3 (a, k, i) | 1 (a) | Power-law waveshaper for controllable nonlinear distortion. |
-| mirror | Csound | 3 (a, k, k) | 1 (a) | Reflect an audio signal between lower and upper thresholds. |
+| [mirror](../supplied/foldover.md) | Csound | 3 (a, k, k) | 1 (a) | Reflect an audio signal between lower and upper thresholds. |
 
 ### dynamics
 

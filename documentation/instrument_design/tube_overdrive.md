@@ -1,6 +1,6 @@
 # Tube Overdrive
 
-**Navigation:** [Up](../supplied/categories/drive.md) | [Previous](../supplied/overdrive.md) | [Next](../supplied/bit_crusher.md) | [Effects A–Z](../supplied/effect_index.md)
+**Navigation:** [Up](../supplied/categories/drive.md) | [Previous](../supplied/overdrive.md) | [Next](../supplied/foldover.md) | [Effects A–Z](../supplied/effect_index.md)
 
 [Download Tube Overdrive](../../examples/instruments/Tube_Overdrive.orch.instrument.json)
 and import it using **Instrument Design → Import**. This separate continuous
@@ -60,4 +60,4 @@ Try a bright lead at **Drive 6 dB**, then play the same phrase at **18 dB**. Low
 References: [Csound tanh](https://csound.com/docs/manual/tanh.html),
 [tube-distortion techniques](https://csoundjournal.com/ezine/winter1999/processing/index.html).
 
-**Navigation:** [Up](../supplied/categories/drive.md) | [Previous](../supplied/overdrive.md) | [Next](../supplied/bit_crusher.md) | [Effects A–Z](../supplied/effect_index.md)
+**Navigation:** [Up](../supplied/categories/drive.md) | [Previous](../supplied/overdrive.md) | [Next](../supplied/foldover.md) | [Effects A–Z](../supplied/effect_index.md)

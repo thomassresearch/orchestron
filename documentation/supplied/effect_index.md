@@ -12,6 +12,7 @@ Choose a name to open its guide or select the category to compare related effect
 | [Compressor Effect](compressor_effect.md) | [Dynamics and Level](categories/dynamics_level.md) |
 | [Cure Guitar FX](cure_guitar_fx.md) | [Multi-Effects](categories/multi_fx.md) |
 | [Ducker](ducker.md) | [Dynamics and Level](categories/dynamics_level.md) |
+| [Foldover](foldover.md) | [Distortion and Saturation](categories/drive.md) |
 | [Granular Capture: Stutter, Freeze and Grains](../instrument_design/granular_capture.md) | [Granular Processing](categories/granular_fx.md) |
 | [Granular Clouds](../instrument_design/granular_clouds.md) | [Granular Processing](categories/granular_fx.md) |
 | [Harmonizer](harmonizer.md) | [Pitch and Vocal Processing](categories/pitch_voice.md) |
