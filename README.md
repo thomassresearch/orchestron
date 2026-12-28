@@ -128,6 +128,8 @@ Choose **+ Add track…** below the arrangement to pick a track type and destina
 
 ![Moving a Score track from Studio Piano to Strings](screenshots/arranger-move-track.png)
 
+In the [Score editor](documentation/performance/score_sequencers.md#edit-score-notes), drag either edge of a note to shorten it to 1/32 while keeping the grid set to sixteenths. The vocal editor appears only when the track directly drives an instrument that uses the Singer opcode. Switching instruments keeps your lyrics.
+
 On a Score track connected to Singer, [Arrange shows each word below the notes](documentation/performance/multitrack_arranger.md#edit-a-pattern) where its first syllable starts. Zoom in to read closely spaced lyrics. You can leave unfinished variations in the pattern library and [play the arrangement](documentation/performance/score_sequencers.md#play-after-a-singer-change).
 
 A **Melodic** sequencer programs steps, chords and strums. **Score** places notes at a resolution of 20,160 ticks per quarter note. **Drummer** adds velocity and ratchets per hit. **Controller** sends stepped MIDI CC values, interpolated curves or [rhythmic gates](documentation/performance/controller_sequencers.md#gate-mode). Set the pulse length once and use **HOLD** to join steps. An **Arpeggiator** turns held chords into rhythmic notes. Choose its input and target instrument once in the ARP header. **Controllers** beside **OUT** adjusts the sound for all its chord lanes. Use **Add chord lane** for a Melodic or Score part, or select the ARP as an existing lane’s destination.

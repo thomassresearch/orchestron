@@ -23,7 +23,7 @@ import { useAppStore } from "../../store/useAppStore";
 
 const colors = ["#fb7185", "#fb923c", "#facc15", "#4ade80", "#22d3ee", "#60a5fa", "#c084fc"];
 const button = "rounded border border-slate-600 bg-slate-900 px-2 py-1 text-xs text-slate-200 hover:border-cyan-300 disabled:opacity-40";
-type Gesture = { kind: "draw" | "move" | "start" | "end" | "select"; x: number; pitch: number; ids: string[]; initial: ScoreNoteState[]; note?: ScoreNoteState };
+type Gesture = { kind: "draw" | "move" | "start" | "end" | "select"; x: number; rawX: number; pitch: number; ids: string[]; initial: ScoreNoteState[]; note?: ScoreNoteState };
 
 function ScorePlayhead({ track, pad, width, height, readPosition }: {
   track: ScoreTrackState; pad: ScorePadState; width: number; height: number; readPosition?: () => number | null;
@@ -126,6 +126,20 @@ export const ScoreEditor = memo(function ScoreEditor({ track, padIndex, pad, lan
   // A short pattern can already exceed 256 px per beat after Fit score.
   const maxZoomPower = Math.max(8, Math.ceil(Math.log2(Math.max(fitZoom, zoom))));
   const snap = (x: number) => Math.round(x / step) * step;
+  const resizeNote = (note: ScoreNoteState, edge: "start" | "end", delta: number) => {
+    const end = note.startTicks + note.durationTicks;
+    // Keep the selected grid (including tuplets), with one extra stop at a 32nd on coarser grids.
+    const minimum = Math.min(step, SCORE_TICKS_PER_QUARTER / 8);
+    const limit = edge === "start" ? end - minimum : note.startTicks + minimum;
+    const target = (edge === "start" ? note.startTicks : end) + delta;
+    const grid = snap(target);
+    const nearest = Math.abs(target - limit) < Math.abs(target - grid) ? limit : grid;
+    if (edge === "start") {
+      const startTicks = Math.max(0, Math.min(limit, nearest));
+      return { ...note, startTicks, durationTicks: end - startTicks };
+    }
+    return { ...note, durationTicks: Math.min(length, Math.max(limit, nearest)) - note.startTicks };
+  };
   const points = preview ?? pad.notes;
   const [lyricPreview, setLyricPreview] = useState<Vocals>();
   const vocals = lyricPreview ?? pad.vocals;
@@ -209,7 +223,8 @@ export const ScoreEditor = memo(function ScoreEditor({ track, padIndex, pad, lan
   const beats = Array.from({ length: Math.max(0, Math.min(Math.ceil((pad.lengthBeats - beatStart + 1) / beatStride), Math.ceil(view.width / zoom / beatStride) + 3)) }, (_, i) => i * beatStride + beatStart).filter(b => b <= pad.lengthBeats);
   const coords = (e: ReactPointerEvent<SVGSVGElement> | React.DragEvent<SVGSVGElement>) => {
     const bounds = e.currentTarget.getBoundingClientRect();
-    return { x: Math.max(0, Math.min(length, snap((e.clientX - bounds.left + view.left - 64) / zoom * beat))),
+    const rawX = (e.clientX - bounds.left + view.left - 64) / zoom * beat;
+    return { rawX, x: Math.max(0, Math.min(length, snap(rawX))),
       pitch: Math.max(0, Math.min(127, 127 - Math.floor((e.clientY - bounds.top + view.top - 28) / row))) };
   };
   const dragging = useScratchpad(s => s.dragging);
@@ -283,9 +298,10 @@ export const ScoreEditor = memo(function ScoreEditor({ track, padIndex, pad, lan
       const shift = Math.max(-Math.min(...chosen.map(n => n.startTicks)), Math.min(delta, length - step - Math.max(...chosen.map(n => n.startTicks))));
       const pitchShift = Math.max(-Math.min(...chosen.map(n => n.pitch)), Math.min(p.pitch - g.pitch, 127 - Math.max(...chosen.map(n => n.pitch))));
       next = g.initial.map(n => selection.has(n.id) ? { ...n, startTicks: Math.max(0, Math.min(length - step, snap(n.startTicks + shift))), pitch: n.pitch + pitchShift } : n);
-    } else next = g.initial.map(n => n.id !== g.note?.id ? n : g.kind === "start"
-      ? { ...n, startTicks: Math.max(0, Math.min(n.startTicks + n.durationTicks - step, snap(n.startTicks + delta))), durationTicks: n.startTicks + n.durationTicks - Math.max(0, Math.min(n.startTicks + n.durationTicks - step, snap(n.startTicks + delta))) }
-      : { ...n, durationTicks: Math.max(step, Math.min(length - n.startTicks, snap(n.startTicks + n.durationTicks + delta) - n.startTicks)) });
+    } else if (g.note && (g.kind === "start" || g.kind === "end")) {
+      const resized = resizeNote(g.note, g.kind, p.rawX - g.rawX);
+      next = g.initial.map(n => n.id === resized.id ? resized : n);
+    }
     previewRef.current = next; setPreview(next);
   };
   const copy = () => setClipboard(structuredClone({ notes: pad.notes.filter(n => selectedSet.has(n.id)), vocals: pad.vocals }));
@@ -320,7 +336,7 @@ export const ScoreEditor = memo(function ScoreEditor({ track, padIndex, pad, lan
   return <div className="ws-score-editor space-y-2">
     <div className="ws-score-tools flex flex-wrap items-center gap-2">
       {(["draw", "select"] as const).map(t => <button key={t} className={`${button} ${!editingHarmony && !expression && tool === t ? "!border-cyan-300 !text-cyan-200" : ""}`} aria-pressed={!editingHarmony && !expression && tool === t} onClick={() => { setExpression(false); setHarmony(false); setTool(t); }}>{c[t]}</button>)}
-      {singerAuthoring() && (singer || pad.vocals) && <button className={button + " !border-teal-600 !text-teal-200"} onClick={() => showLyrics.current?.()}>{vocalCopy(language)("lyrics")}</button>}
+      {singerAuthoring() && singer && <button className={button + " !border-teal-600 !text-teal-200"} onClick={() => showLyrics.current?.()}>{vocalCopy(language)("lyrics")}</button>}
       {singerAuthoring() && singer?.singer && <button className={button+" !border-teal-600 !text-teal-200"} aria-pressed={editingHarmony} onClick={()=>{cancel();setExpression(false);setPropertyId(null);setHarmony(!harmony);
         if(!harmony&&scroll.current&&pad.notes.length){
           const first=pad.notes.find(n=>n.startTicks+n.durationTicks>view.left*beat/zoom&&n.startTicks<length);

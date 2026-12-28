@@ -170,7 +170,7 @@ Use **New take** to try another rendition. For a solo, listen for changes in pit
 
 In Arrange, **Apply** commits the edited clip and **Cancel** restores the previous version. Use **Save Performance** to keep your work. You can save unfinished lyrics without a voice installed. Prepare vocals first to [transfer the selected audio](performance_import_export.md#transfer-singer-vocals) and play it even when the renderer is stopped.
 
-Moving to a piano collapses Vocals and displays **Vocal data stored**. Use **Show vocal editor** to keep editing on any Score. Returning to the same Singer reuses matching audio. A missing or ambiguous instrument or an arpeggiator input requires a direct Singer assignment for vocal playback.
+The vocal editor appears only when the Score directly drives an instrument that uses the **Singer** opcode. If you collapse **Vocals**, choose **Show vocal editor** to reopen it. Moving the track to a piano or synth hides the vocal controls. **Vocal data stored** indicates that the pattern still holds your lyrics and vocal edits. Move the track back to Singer to edit them again and reuse matching audio.
 
 ### Play after a Singer change
 
@@ -308,9 +308,11 @@ Moving a pattern to another Singer leaves its edits attached to the original lin
 
 ## Edit Score notes
 
-Select a Score clip and use **Remove track** to remove its track.
+Double-click a Score pattern to open the piano roll. To make a short accent, draw a sixteenth note and drag either edge inward until the note fills half a grid cell. The opposite edge stays fixed. Increase **Time zoom** if the edge is hard to grab.
 
-![Score pattern editor with its occurrence breadcrumb and draft controls](../../screenshots/score-pattern-editor.png)
+![Score editor with the second C3 and the selected F3 shortened to 1/32 on a sixteenth-note grid](../../screenshots/score-pattern-editor.png)
+
+Select a Score clip and use **Remove track** to remove its track.
 
 ## Draw and edit notes
 
@@ -330,7 +332,7 @@ Press and hold a key on the vertical keyboard to try a pitch. Release it to stop
 
 - **Insert a note or chord.** Drag a [Scratchpad](piano_rolls.md#keyboard-scratchpad) badge horizontally to preview the snapped start. All captured pitches keep their octaves and velocity, regardless of the row you point at. Each new note lasts one grid step. Notes already present at the same pitch, start and duration are skipped. The new notes are selected together.
 - **Collect a melody:** double-click a key to append a quarter note at velocity 100 to the edited pattern. Start at zero if empty, otherwise exactly after the latest note end, including hidden notes. Subdivision is ignored: a quarter occupies one local beat in /4 or two in /8. Pattern length stays fixed; increase it first if the whole note will not fit. Each insertion is one Undo action and selects and reveals the new note. Insertion works without audio. Collect pitches, then arrange their rhythm and duration.
-- **Draw:** drag empty space to set a note's start and duration. Drag a note to move it; drag either edge to resize it. Creation, movement and resizing snap to the selected subdivision. Changing subdivision leaves existing notes in place.
+- **Draw** a note by dragging in empty space. Drag the note to move it. Drawing and moving snap to the selected subdivision. When you drag either edge to resize a note, you can shorten it to 1/32 even on a coarser grid. Changing subdivision leaves existing notes in place.
 - **Select:** drag a rectangle around notes. Cmd/Ctrl-click adds or removes a note from the selection; dragging selected notes moves them together.
 - **Copy / Paste:** copy selected notes and paste them at the last clicked score position. In Live, you can also paste between physical pads on the same device.
 - **Note properties:** right-click a note, or select it and press **Shift+F10**. Set velocity or add a chord from **In scale** or **Out of scale**. Added tones inherit the root's start, duration and velocity, and remain independently editable. Identical pitch/start/duration combinations are not added again.

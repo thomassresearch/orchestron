@@ -22,7 +22,7 @@ import { createPerformanceEditorStore, PerformanceEditorProvider } from "./Perfo
 import { defaultScoreTrack } from "../../lib/scoreSequencer";
 import { defaultSequencerState } from "../../store/appStoreModel";
 import { useAppStore } from "../../store/useAppStore";
-import type { GuiLanguage, HelpDocId, ScoreNoteState, ScorePadState, SequencerTimingConfig } from "../../types";
+import type { GuiLanguage, HelpDocId, ScoreNoteState, ScorePadState, ScoreTrackState, SequencerTimingConfig } from "../../types";
 
 beforeEach(() => {
   vi.stubGlobal("PointerEvent", class extends MouseEvent {
@@ -41,12 +41,12 @@ beforeEach(() => {
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.unstubAllEnvs(); vi.restoreAllMocks(); });
 const note = (id = "root", pitch = 74): ScoreNoteState => ({ id, pitch, velocity: 90, startTicks: 5040, durationTicks: 20160 });
 const editorStore = () => createPerformanceEditorStore();
-function Harness({ initial = [], commit = vi.fn(), store = editorStore(), visible = true, length = 16, timing, previewNote,
+function Harness({ track: initialTrack, initial = [], commit = vi.fn(), store = editorStore(), visible = true, length = 16, timing, previewNote,
   accepted = true, padIndex = 0, channel = 3, language = "english" }: {
-  initial?: ScoreNoteState[]; commit?: (pad: ScorePadState) => void; store?: ReturnType<typeof editorStore>; visible?: boolean; length?: number;
+  track?: ScoreTrackState; initial?: ScoreNoteState[]; commit?: (pad: ScorePadState) => void; store?: ReturnType<typeof editorStore>; visible?: boolean; length?: number;
   timing?: Partial<SequencerTimingConfig>; previewNote?: PreviewScoreNote; accepted?: boolean; padIndex?: number; channel?: number; language?: GuiLanguage;
 }) {
-  const [track] = useState(() => defaultScoreTrack(1, defaultSequencerState().timing));
+  const [track] = useState(() => initialTrack ?? defaultScoreTrack(1, defaultSequencerState().timing));
   const [pad, setPad] = useState({ ...track.pads[0], lengthBeats: length, notes: initial });
   return <ScoreTransportContext.Provider value={previewNote ? { previewNote, play: vi.fn(), queue: vi.fn() } : null}>
     <PerformanceEditorProvider retainedStore={store}>{visible && <ScoreEditor track={{ ...track, midiChannel: channel, timing: { ...track.timing, ...timing } }} pad={pad} padIndex={padIndex} language={language} soundingPad={-1}
@@ -178,21 +178,34 @@ function ScoreGroup({ language = "english", clip = false }: { language?: GuiLang
   </ClipEditingContext.Provider></PerformanceEditorProvider>;
 }
 
-it("previews Singer locally and switches the same key back to instrument MIDI even with stored vocals", async () => {
-  vi.stubEnv("VITE_SINGER_AUTHORING", "0");
+function setupSinger() {
   const state = useAppStore.getState(), track = defaultScoreTrack(1, state.sequencer.timing);
   track.midiChannel = 3;
-  track.pads[0].vocals = { version: 1, language: "en", words: [] };
   const binding = { id: "lead", patchId: "voice", midiChannel: 3, level: 10, effectRoutes: [], effectSourceIds: [] };
-  const startSession = vi.fn(), prime = vi.fn().mockResolvedValue(undefined), sendManualMidi = vi.fn().mockResolvedValue(undefined);
-  const piano = vi.spyOn(PianoPreview.prototype, "play").mockImplementation((_pitch, released) => released);
   useAppStore.setState({
-    startSession, sequencer: { ...state.sequencer, scoreTracks: [track] }, sequencerInstruments: [binding],
+    sequencer: { ...state.sequencer, scoreTracks: [track] }, sequencerInstruments: [binding],
     patches: ["voice", "strings"].map(id => ({
       id, name: id, description: "", is_template: false, always_on: false, has_singer: id === "voice",
       instrument_type: "melody", audio_inlet_names: [], audio_outlet_names: [], schema_version: 1, updated_at: ""
     }))
   });
+  return { track, binding };
+}
+
+function renderVocalScore(props: Parameters<typeof Harness>[0]) {
+  vi.stubGlobal("fetch", vi.fn(() => new Promise(() => {})));
+  const { track, binding } = setupSinger();
+  render(<Harness {...props} track={track} />);
+  return binding;
+}
+
+it("previews Singer locally and switches the same key back to instrument MIDI even with stored vocals", async () => {
+  vi.stubEnv("VITE_SINGER_AUTHORING", "0");
+  const { track, binding } = setupSinger();
+  track.pads[0].vocals = { version: 1, language: "en", words: [] };
+  const startSession = vi.fn(), prime = vi.fn().mockResolvedValue(undefined), sendManualMidi = vi.fn().mockResolvedValue(undefined);
+  const piano = vi.spyOn(PianoPreview.prototype, "play").mockImplementation((_pitch, released) => released);
+  useAppStore.setState({ startSession });
   const { result } = renderHook(() => useScoreKeyboardPreview({ current: { prime, sendManualMidi } }, vi.fn()));
   render(<ScoreTransportContext.Provider value={{ previewNote: result.current, play: vi.fn(), queue: vi.fn() }}>
     <ScoreGroup />
@@ -294,6 +307,29 @@ it("moves notes and resizes either edge without changing other voices", () => {
   expect(commit.mock.calls[commit.mock.calls.length - 1][0].notes[0].durationTicks).toBe(30240);
   drag(rect("root", "start"), 97, 86, 113);
   expect(commit.mock.calls[commit.mock.calls.length - 1][0].notes[0]).toMatchObject({ startTicks: 15120, durationTicks: 25200 });
+});
+
+it.each([
+  { edge: "end", from: 94, to: 86, startTicks: 5040 },
+  { edge: "start", from: 82, to: 90, startTicks: 7560 },
+])("shortens a sixteenth from the $edge to a thirty-second without moving the other edge", ({ edge, from, to, startTicks }) => {
+  const commit = vi.fn();
+  render(<Harness initial={[{ ...note(), durationTicks: 5040 }]} commit={commit} />);
+  drag(rect("root", edge), from, 110, to);
+  expect(commit).toHaveBeenCalledOnce();
+  expect(commit.mock.lastCall![0].notes).toEqual([{ ...note(), startTicks, durationTicks: 2520 }]);
+  drag(rect("root", edge), to, 110, to + (to - from) * 2);
+  expect(commit.mock.lastCall![0].notes).toEqual([{ ...note(), startTicks, durationTicks: 2520 }]);
+});
+
+it("keeps triplet stops and reaches a thirty-second in eighth-note meter", () => {
+  const commit = vi.fn();
+  render(<Harness timing={{ meterDenominator: 8, stepsPerBeat: 3 }}
+    initial={[{ ...note(), startTicks: 0, durationTicks: 10080 }]} commit={commit} />);
+  drag(rect("root", "end"), 126, 110, 83);
+  expect(commit.mock.lastCall![0].notes[0].durationTicks).toBe(3360);
+  drag(rect("root", "end"), 83, 110, 78);
+  expect(commit.mock.lastCall![0].notes[0].durationTicks).toBe(2520);
 });
 
 it("groups chords by scale, inherits note properties and avoids duplicates", () => {
@@ -491,11 +527,41 @@ it("drops a complete voicing at one snapped time, preserving velocity and skippi
   useScratchpad.setState({ dragging: null });
 });
 
+it("hides vocal controls without a direct Singer and restores stored lyrics when it returns", () => {
+  const commit = vi.fn();
+  const binding = renderVocalScore({ initial: [note()], commit });
+  const button = (name: string | RegExp) => screen.getByRole("button", { name });
+  fireEvent.click(button("Add lyrics"));
+  fireEvent.change(screen.getByRole("textbox", { name: "Lyrics" }), { target: { value: "go" } });
+  fireEvent.click(button("Apply lyrics"));
+  fireEvent.click(button("Pitch (ct)"));
+  const route = (patchId?: string) => act(() => useAppStore.setState({
+    sequencerInstruments: patchId ? [{ ...binding, patchId }] : [],
+  }));
+  for (const patchId of ["strings", undefined]) {
+    route(patchId);
+    expect(screen.queryByRole("button", { name: /Show vocal editor|Vocals|Lyrics/ })).toBeNull();
+    expect(screen.getByText("Vocal data stored")).toBeTruthy();
+    expect(button("Draw").getAttribute("aria-pressed")).toBe("true");
+  }
+  route("voice");
+  expect(button("go")).toBeTruthy();
+  expect(commit).toHaveBeenCalledOnce();
+});
+
+it("omits the vocal editor for ordinary and unassigned Scores", () => {
+  const { track, binding } = setupSinger();
+  useAppStore.setState({ sequencerInstruments: [{ ...binding, patchId: "strings" }] });
+  render(<Harness track={track} />);
+  expect(screen.queryByRole("button", { name: /Show vocal editor/ })).toBeNull();
+  act(() => useAppStore.setState({ sequencerInstruments: [] }));
+  expect(screen.queryByRole("button", { name: /Show vocal editor/ })).toBeNull();
+});
+
 it("keeps a collapsed vocal text draft and applies German syllables from the keyboard without MIDI", () => {
   const commit=vi.fn(), previewNote=previewMock();
-  render(<Harness commit={commit} previewNote={previewNote}/>);
+  renderVocalScore({ commit, previewNote });
   const open=()=>fireEvent.click(screen.getByRole("button",{name:/Show vocal editor/}));
-  open();
   expect(commit).not.toHaveBeenCalled();
   fireEvent.change(screen.getByRole("combobox",{name:"Lyric language"}),{target:{value:"de"}});
   fireEvent.click(screen.getByText("Insert demo notes"));
@@ -517,8 +583,7 @@ it("keeps a collapsed vocal text draft and applies German syllables from the key
 
 it("keeps a 10000-note lyric strip bounded to the visible beats", () => {
   const initial=Array.from({length:10000},(_,i)=>({...note(String(i)),startTicks:i*5040,durationTicks:5040}));
-  render(<Harness initial={initial} length={8192}/>);
-  fireEvent.click(screen.getByRole("button",{name:/Show vocal editor/}));
+  renderVocalScore({ initial, length: 8192 });
   const labels=document.querySelectorAll(".singer-strip button");
   expect(labels.length).toBeGreaterThan(5);
   expect(labels.length).toBeLessThan(100);
@@ -526,8 +591,7 @@ it("keeps a 10000-note lyric strip bounded to the visible beats", () => {
 
 it("previews a whole word, commits once, and resizes only the chosen edge", () => {
   const commit = vi.fn(), initial = [note()];
-  render(<Harness initial={initial} commit={commit} />);
-  fireEvent.click(screen.getByRole("button", { name: /Show vocal editor/ }));
+  renderVocalScore({ initial, commit });
   fireEvent.click(screen.getByRole("button", { name: "Add lyrics" }));
   fireEvent.change(screen.getByRole("textbox", { name: "Lyrics" }), { target: { value: "go on with it" } });
   fireEvent.click(screen.getByText("Apply lyrics"));
@@ -609,8 +673,7 @@ it.each([[1, 1], [1, 3], [4, 8]])("shows progress for %i singer(s) across %i par
 
 it("places two words on one note, cancels and commits a drag, then edits the right word from its menu", async () => {
   const commit = vi.fn(), initial = [note()];
-  render(<Harness initial={initial} commit={commit} />);
-  fireEvent.click(screen.getByRole("button",{name:/Show vocal editor/}));
+  renderVocalScore({ initial, commit });
   expect(screen.queryByRole("textbox", { name: "Lyrics" })).toBeNull();
   fireEvent.click(screen.getByRole("button", { name: "Add lyrics" }));
   const input = screen.getByRole("textbox",{name:"Lyrics"});
@@ -657,8 +720,7 @@ it("places two words on one note, cancels and commits a drag, then edits the rig
 it("snaps only an unrenderably short hold when editing the syllable percentage", () => {
   const commit = vi.fn();
   const initial = [note(), { ...note("second"), startTicks: 25200 }];
-  render(<Harness initial={initial} commit={commit} />);
-  fireEvent.click(screen.getByRole("button", { name: /Show vocal editor/ }));
+  renderVocalScore({ initial, commit });
   fireEvent.click(screen.getByRole("button", { name: "Add lyrics" }));
   fireEvent.change(screen.getByRole("textbox", { name: "Lyrics" }), { target: { value: "Car-ol" } });
   fireEvent.click(screen.getByText("Apply lyrics"));
@@ -681,8 +743,7 @@ it("snaps only an unrenderably short hold when editing the syllable percentage",
 
 it("edits lyrics in place beside the pencil and restores the saved line on Escape", () => {
   const commit = vi.fn();
-  render(<Harness commit={commit} />);
-  fireEvent.click(screen.getByRole("button", { name: /Show vocal editor/ }));
+  renderVocalScore({ commit });
   fireEvent.click(screen.getByText("Insert demo notes"));
   const lyrics = () => screen.getByRole("textbox", { name: "Lyrics" }) as HTMLTextAreaElement;
   const original = lyrics().value;
@@ -706,10 +767,9 @@ it("edits lyrics in place beside the pencil and restores the saved line on Escap
 
 it("uses the same pencil field for a whole line, the selection and the cursor", () => {
   const commit = vi.fn();
-  render(<Harness initial={[note(), { ...note("next"), startTicks: 25200 }]} commit={commit} />);
+  renderVocalScore({ initial: [note(), { ...note("next"), startTicks: 25200 }], commit });
   const click = (name: string | RegExp) => fireEvent.click(screen.getByRole("button", { name }));
   const input = () => screen.getByRole("textbox", { name: "Lyrics" }) as HTMLTextAreaElement;
-  click(/Show vocal editor/);
   click("Add lyrics");
   expect(document.activeElement).toBe(input());
   fireEvent.change(input(), { target: { value: "one two" } });
@@ -812,9 +872,8 @@ it("allows more than 60% while reserving the overview, divider and minimum heigh
 it("resizes the independent vocal pane without losing the lyric draft or editing the Score", () => {
   const commit = vi.fn();
   vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(700);
-  render(<Harness initial={[note()]} commit={commit} />);
+  renderVocalScore({ initial: [note()], commit });
   const open = () => fireEvent.click(screen.getByRole("button", { name: /Show vocal editor/ }));
-  open();
   fireEvent.click(screen.getByRole("button", { name: "Add lyrics" }));
   const input = () => screen.getByRole("textbox", { name: "Lyrics" }) as HTMLTextAreaElement;
   fireEvent.change(input(), { target: { value: "one two" } });
@@ -836,10 +895,9 @@ it("resizes the independent vocal pane without losing the lyric draft or editing
 it("edits a single sparse phrase across multiple notes, preserving accents on reset", () => {
   const commit = vi.fn();
   const initial = ["a", "b", "c", "d"].map((id, i) => ({ ...note(id, 73 + i), startTicks: i * 20160 }));
-  render(<Harness initial={initial} commit={commit} />);
+  renderVocalScore({ initial, commit });
   const latest = () => (commit.mock.calls[commit.mock.calls.length - 1][0] as ScorePadState).vocals!;
   const click = (name: string | RegExp) => fireEvent.click(screen.getByRole("button", { name }));
-  click(/Show vocal editor/);
   click("Add lyrics");
   fireEvent.change(screen.getByRole("textbox", { name: "Lyrics" }), { target: { value: "one two three four" } });
   click("Apply lyrics");
@@ -906,9 +964,8 @@ it("edits a single sparse phrase across multiple notes, preserving accents on re
 it("edits sparse expression in the piano roll across shared syllables and commits once without changing their timing", () => {
   const commit = vi.fn();
   const initial = [note(), { ...note("last", 76), startTicks: 25200 }];
-  render(<Harness initial={initial} commit={commit} />);
+  renderVocalScore({ initial, commit });
   const button = (name: string | RegExp) => screen.getByRole("button", { name });
-  fireEvent.click(button(/Show vocal editor/));
   fireEvent.click(button("Add lyrics"));
   fireEvent.change(screen.getByRole("textbox", { name: "Lyrics" }), { target: { value: "la-di da" } });
   expect((button("Expression") as HTMLButtonElement).disabled).toBe(true);

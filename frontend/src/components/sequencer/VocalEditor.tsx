@@ -90,14 +90,14 @@ function* earlierVocals(trackId: string, key: string | null, pastPads?: ScorePad
 export function VocalPanel(props: Props) {
   const { pad, binding, language, track } = props;
   const copy = vocalCopy(language);
-  const [open, toggle] = usePerformanceEditorState<boolean | null>(
+  const [open, toggle] = usePerformanceEditorState(
     `device:${track.id}`,
     `vocals:${track.activePad}:${binding?.id ?? "-"}`,
-    null,
+    true,
   );
   const panel = useRef<HTMLElement>(null);
   const panelId = useId();
-  const shown = open ?? !!binding;
+  const shown = !!binding && open;
   const { editing, toggle: toggleExpression } = props.roll;
   useLayoutEffect(() => {
     if (editing && (!shown || !singerAuthoring())) toggleExpression(false);
@@ -127,23 +127,20 @@ export function VocalPanel(props: Props) {
       field?.focus({ preventScroll: true });
     });
   });
-  if (!singerAuthoring()) {
-    return binding || pad.vocals ? <p className="singer-panel text-xs">{copy("reader")}</p> : null;
-  }
-  const header = <>
+  if (!binding) return pad.vocals ? <p className="singer-panel text-xs">{copy("stored")}</p> : null;
+  if (!singerAuthoring()) return <p className="singer-panel text-xs">{copy("reader")}</p>;
+  const header = (
     <button aria-expanded={shown} onClick={() => toggle(!shown)}>
       {shown ? "▾ " + copy("vocals") : "▸ " + copy("show")}
     </button>
-    {!binding && pad.vocals && <span>{copy("stored")}</span>}
-    {shown && !binding && <span>{copy("route")}</span>}
-  </>;
+  );
   return (
     <>
       {shown && <DockDivider label={copy("resize")} controls={panelId} height={height} min={96} max={max}
         layoutWidth={size.width} layoutHeight={size.height} onCommit={resize} />}
       <section id={panelId} ref={panel} className="singer-panel" aria-label={copy("vocals")}
         style={shown ? { height: `var(--drag-height, ${height}px)` } : undefined}>
-        {shown ? <VocalEditor key={track.activePad + ":" + (binding?.id ?? "-")} {...props} header={header} />
+        {shown ? <VocalEditor key={track.activePad + ":" + binding.id} {...props} header={header} />
           : <div className="singer-row">{header}</div>}
       </section>
     </>

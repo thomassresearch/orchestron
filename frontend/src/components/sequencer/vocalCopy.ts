@@ -191,12 +191,6 @@ const labels = {
     "Aucune sortie. Choisissez Mix → Mixeur → Router via le Master.",
     "Sin salida. Elige Mezcla → Mezclador → Enviar al Máster.",
   ],
-  route: [
-    "Assign a direct Singer instrument to hear vocals.",
-    "Zum Hören direkt ein Singer-Instrument zuweisen.",
-    "Affectez un instrument Singer direct pour écouter.",
-    "Asigna un instrumento Singer directo para escuchar.",
-  ],
   keyboard: [
     "Hold to hear the pitch on piano without rendering vocals. Double-click to add a quarter note.",
     "Gedrückt halten, um den Ton ohne Gesangsberechnung auf dem Klavier zu hören. Doppelklick fügt eine Viertelnote ein.",

@@ -11,6 +11,8 @@ Double-click a key to append one quarter note at velocity 100 to the pad being e
 
 ## Edit Singer harmony
 
+The vocal editor appears only on a Score routed directly to an instrument that uses the Singer opcode. Switching instruments keeps your lyrics.
+
 Choose a harmony preset in the Singer rack, then open **Harmony** next to **Lyrics**. Select a part and drag its pitches. Shift-click to select several. Press **2**, **3** or **4** to split one backing note over the same vowel. Drag an internal edge or enter a fraction of the melody note. **Lock** protects a pitch and its edges. **Freeze part** locks a whole line. Pitch edits affect only selected notes. **Regenerate** recalculates automatic backing pitches around your manual notes and keeps locks and subdivisions. Use **Reset to automatic** for unlocked pitches.
 
 Use **Piano · phrase** to check the blend. **M** and **S** affect piano preview only. Prepare vocals to hear the singers. Reducing the singer count keeps the unused parts for later.
@@ -21,7 +23,7 @@ Choose **Edit expression** for the selected part or use **All singers** in Vocal
 
 ## Draw, select and edit
 
-- Draw: drag empty space to create a note. Drag a note to move it; drag either edge to resize it. These gestures snap to the selected subdivision. Changing subdivision leaves existing notes in place.
+- **Draw** a note in empty space or drag a note to move it. Both snap to the selected subdivision. Drag either edge to shorten the note to 1/32 even on a coarser grid. The opposite edge stays fixed. Changing the grid leaves existing notes in place.
 - Select: drag a rectangle; Ctrl/Cmd-click adds or removes notes. Drag selected notes together.
 - Right-click a note, or select it and press Shift+F10, for velocity and Add chord. In scale and Out of scale chords inherit the root's start, duration and velocity; identical notes are not duplicated.
 - Copy/Paste uses the last clicked score position; the clipboard is shared between this device's pads. Delete/Backspace removes selected notes. Ctrl/Cmd+A selects all, C/V copies/pastes, Z undoes and Shift+Z redoes. Escape cancels a gesture.
@@ -50,6 +52,8 @@ Ein Doppelklick hängt eine Viertelnote mit Anschlagstärke 100 an das bearbeite
 
 ## Singer-Harmonien bearbeiten
 
+Der Gesangseditor erscheint nur, wenn der Score direkt ein Instrument mit dem Opcode Singer ansteuert. Beim Instrumentenwechsel bleibt der Liedtext erhalten.
+
 Wähle eine Harmonie im Singer-Rack und öffne **Harmonie** neben **Liedtext**. Wähle eine Stimme und ziehe die Töne. Mit Umschalt-Klick wählst du mehrere aus. **2**, **3** oder **4** teilen einen Begleitton auf demselben Vokal. Ziehe eine innere Grenze oder gib einen Bruchteil der Melodienote ein. **Sperren** schützt Ton und Grenzen. **Stimme fixieren** sperrt die ganze Linie. Tonhöhenänderungen betreffen nur ausgewählte Noten. **Neu erzeugen** berechnet die automatischen Begleittöne unter Berücksichtigung der manuellen Töne neu. Sperren und Unterteilungen bleiben erhalten. Mit **Automatisch setzen** setzt du ungesperrte Töne zurück.
 
 Höre mit **Klavier · Phrase** vor. **M** und **S** betreffen nur die Klaviervorschau. Bereite den Gesang erneut vor. Eine kleinere Sängerzahl behält die übrigen Stimmen für später.
@@ -60,7 +64,7 @@ Mit **Ausdruck bearbeiten** bearbeitest du die gewählte Stimme. **Alle Sänger*
 
 ## Zeichnen, auswählen und bearbeiten
 
-- Zeichnen: Im leeren Bereich ziehen erstellt eine Note. Noten ziehen verschiebt sie; beide Ränder ändern die Dauer. Diese Gesten rasten im gewählten Raster ein. Ein Rasterwechsel verschiebt vorhandene Noten nicht.
+- Mit **Zeichnen** erstellst du im leeren Bereich eine Note. Ziehe eine Note, um sie zu verschieben. Beides folgt dem gewählten Raster. Ziehe an einem der beiden Ränder, um die Note auch bei gröberem Raster bis auf 1/32 zu kürzen. Der andere Rand bleibt fest. Ein Rasterwechsel verschiebt vorhandene Noten nicht.
 - Auswählen: Einen Rahmen ziehen; Strg/Cmd-Klick ergänzt oder entfernt Noten. Ausgewählte Noten lassen sich gemeinsam verschieben.
 - Rechtsklick auf eine Note oder Auswahl und Umschalt+F10 öffnet Anschlagstärke und Akkord hinzufügen. Akkorde innerhalb und außerhalb der Tonleiter übernehmen Beginn, Dauer und Anschlagstärke des Grundtons; identische Noten werden nicht dupliziert.
 - Kopieren/Einfügen verwendet die zuletzt angeklickte Partiturposition; die Zwischenablage gilt für alle Pads dieses Geräts. Entf/Rücktaste löscht die Auswahl. Strg/Cmd+A wählt alles, C/V kopiert/fügt ein, Z macht rückgängig und Umschalt+Z wiederholt. Escape bricht Gesten ab.
@@ -89,6 +93,8 @@ Double-cliquez sur une touche pour ajouter une noire à la vélocité 100 au pad
 
 ## Modifier les harmonies de Singer
 
+L’éditeur de chant apparaît uniquement si la partition pilote directement un instrument qui utilise l’opcode Singer. Les paroles sont conservées quand vous changez d’instrument.
+
 Choisissez une harmonie dans le rack Singer puis ouvrez **Harmonie** près de **Paroles**. Sélectionnez une partie et faites glisser les notes. Maj-clic permet une sélection multiple. **2**, **3** ou **4** divisent une note sur la même voyelle. Déplacez une limite interne ou saisissez une fraction de la note mélodique. **Verrouiller** protège la hauteur et les limites. **Figer la partie** verrouille toute la ligne. Seules les notes sélectionnées changent de hauteur. **Régénérer** recalcule les hauteurs automatiques en tenant compte des notes modifiées et conserve les verrous et les subdivisions. Utilisez **Revenir en automatique** pour les hauteurs déverrouillées.
 
 Écoutez avec **Piano · phrase**. **M** et **S** ne concernent que le piano. Préparez le chant pour entendre les voix. Réduire le nombre de chanteurs conserve les parties inutilisées.
@@ -99,7 +105,7 @@ Choisissez **Modifier l’expression** pour la partie sélectionnée ou **Tous l
 
 ## Dessiner, sélectionner et modifier
 
-- Dessiner : glissez dans le vide pour créer une note. Déplacez une note ou tirez l’un de ses bords pour modifier sa durée. Ces gestes suivent la subdivision choisie ; changer celle-ci ne déplace pas les notes existantes.
+- Avec **Dessiner**, faites glisser le pointeur dans un espace vide pour créer une note. Faites glisser une note pour la déplacer. Ces gestes suivent la subdivision choisie. Tirez l’un des bords pour raccourcir la note jusqu’à une triple croche (1/32), même sur une grille plus large. L’autre bord reste fixe. Changer la subdivision ne déplace pas les notes existantes.
 - Sélectionner : tracez un cadre ; Ctrl/Cmd-clic ajoute ou retire des notes. Déplacez ensemble les notes sélectionnées.
 - Clic droit sur une note, ou sélection puis Maj+F10, ouvre vélocité et Ajouter un accord. Les accords Dans la gamme et Hors gamme héritent du début, de la durée et de la vélocité de la fondamentale ; les notes identiques ne sont pas dupliquées.
 - Copier/Coller utilise la dernière position cliquée dans la partition ; le presse-papiers est partagé entre les pads de cet appareil. Suppr/Retour arrière efface la sélection. Ctrl/Cmd+A sélectionne tout, C/V copie/colle, Z annule et Maj+Z rétablit. Échap annule un geste.
@@ -128,6 +134,8 @@ Haz doble clic en una tecla para añadir una negra con velocidad 100 al pad que 
 
 ## Editar armonías de Singer
 
+El editor vocal solo aparece si la partitura controla directamente un instrumento que usa el opcode Singer. La letra se conserva al cambiar de instrumento.
+
 Elige una armonía en el rack de Singer y abre **Armonía** junto a **Letra**. Elige una parte y arrastra las notas. Mayús-clic selecciona varias. **2**, **3** o **4** dividen una nota de acompañamiento sobre la misma vocal. Arrastra un límite interno o introduce una fracción de la nota de la melodía. **Bloquear** protege el tono y los límites. **Fijar parte** bloquea toda la línea. Solo cambia la altura de las notas seleccionadas. **Regenerar** recalcula las alturas automáticas respetando las notas editadas, los bloqueos y las subdivisiones. Usa **Restablecer a automático** para las notas sin bloquear.
 
 Escucha con **Piano · frase**. **M** y **S** solo afectan al piano. Prepara las voces para escuchar el canto. Reducir el número de cantantes conserva las partes inactivas.
@@ -138,7 +146,7 @@ Usa **Editar expresión** para la parte seleccionada o **Todos los cantantes** e
 
 ## Dibujar, seleccionar y editar
 
-- Dibujar: arrastra en un espacio vacío para crear una nota. Arrastra una nota para moverla, o cualquiera de sus bordes para cambiar su duración. Estos gestos siguen la subdivisión elegida; cambiarla no mueve las notas existentes.
+- Con **Dibujar**, arrastra en un espacio vacío para crear una nota. Arrastra una nota para moverla. Ambos gestos siguen la subdivisión elegida. Arrastra cualquiera de los bordes para acortar la nota hasta una fusa (1/32), incluso con una cuadrícula más amplia. El otro borde queda fijo. Cambiar la subdivisión no mueve las notas existentes.
 - Seleccionar: arrastra un marco; Ctrl/Cmd-clic añade o quita notas. Mueve juntas las notas seleccionadas.
 - Clic derecho en una nota, o selección y Mayús+F10, abre velocidad y Añadir acorde. Los acordes En la escala y Fuera de la escala heredan inicio, duración y velocidad de la raíz; no se duplican notas idénticas.
 - Copiar/Pegar usa la última posición pulsada en la partitura; el portapapeles se comparte entre los pads del dispositivo. Supr/Retroceso borra la selección. Ctrl/Cmd+A selecciona todo, C/V copia/pega, Z deshace y Mayús+Z rehace. Escape cancela un gesto.

@@ -44,14 +44,14 @@ Derive the editor state from the displayed Score, its current draft destination 
 | --- | --- | --- |
 | Valid Singer with compatible bank | Show lyrics, phones, expression, status and audition | Prepare the active phrase plan. Existing notes remain intact. |
 | Singer with missing bank, unavailable renderer or unsupported language | Keep all vocal controls visible. Identify the missing dependency. | Exact saved audio remains playable. Block only the required new synthesis. Offer install, change voice or explicit playback without the affected part. |
-| Piano or other ordinary patch | Collapse Vocals. Show **Vocal data stored** if present. | Ordinary note playback, including polyphony. Keep vocal data through Apply, Save, recovery, import and Undo. |
-| Detached, ambiguous or ARP route | Keep **Show vocal editor** available with routing guidance. | Follow existing missing-route or MIDI semantics. Never guess a Singer from channel traffic. |
+| Piano or other ordinary patch | Hide vocal controls. Show **Vocal data stored** if present. | Ordinary note playback, including polyphony. Keep vocal data through Apply, Save, recovery, import and Undo. |
+| Detached, ambiguous or ARP route | Hide vocal controls. Show **Vocal data stored** if present. | Follow existing missing-route or MIDI semantics. Never guess a Singer from channel traffic. |
 | Return to same Singer binding | Restore the panel and the binding's sound | Reuse a compatible selected take. Revalidate all intervening edits. |
 | Another Singer or changed bank | Open the same words with the new capabilities | Regenerate automatic phonemes, retain scoped overrides. Flag incompatible controls and require resolution before new rendering. |
 | Patch loses then regains Singer on the same binding | React to the saved patch revision | Keep dormant rack settings and vocal data. Exclude dormant settings from non-Singer compilation. Recheck compatibility on return. |
 | Remove and recreate a rack instance | Orphaned lane keeps its former ID until reassigned | Undo restores the removed binding and settings. A newly created binding starts from its own defaults. No automatic association by name or MIDI channel. |
 
-**Show vocal editor** is available on any Score, including before assignment. An explicit show/collapse choice is temporary editor state. Reset on New, Load and Import. Automatically showing the panel must never generate a dirty document, create a default lyric, reset zoom or start inference. Topology changes follow the stopped-engine rules. An unsupported destination is explained at assignment and import, with a route back to Score.
+**Show vocal editor** reopens a collapsed panel only on a Score with a direct Singer destination. An explicit show/collapse choice is temporary editor state. Reset on New, Load and Import. Automatically showing the panel must never generate a dirty document, create a default lyric, reset zoom or start inference. Topology changes follow the stopped-engine rules. An unsupported destination is explained at assignment and import, with a route back to Score.
 
 ## 3. Score data and editing
 
