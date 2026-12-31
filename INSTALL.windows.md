@@ -1,216 +1,138 @@
 # Orchestron Installation Manual (Windows)
 
-This guide installs and runs Orchestron on Windows with the unified browser-clock runtime and optional native host MIDI bridge support.
+This installs the app and Csound directly on Windows. Audio plays in the browser. Use PowerShell for all commands.
 
-All commands below assume PowerShell.
+**To render new vocals, use [Docker Compose](INSTALL.docker.md).** It starts Orchestron and Singer together and shares the renderer socket between them. The native setup below starts only the app. You can still play matching takes from a [full performance ZIP](documentation/performance/performance_import_export.md#transfer-singer-vocals). Leave **Editable only** unchecked when exporting from the installation with Singer.
 
 ## 1. Prerequisites
 
-Install the required tools:
+Install the following for a 64-bit Windows setup.
 
-- `uv` for Python environment management:
-Run the commands in an elevated powershell (with admin rights):
+- [Git for Windows](https://git-scm.com/download/win) and [Node.js with npm](https://nodejs.org/en/download/archive). Choose the version in [`.nvmrc`](.nvmrc), currently `24.23.0`.
+- Visual Studio Build Tools with **Desktop development with C++** and a Windows SDK for the Rust linker.
+- [Csound 6.18.1](https://github.com/csound/csound/releases/tag/6.18.1) for x64. Add the directory containing `csound.exe` to `PATH`. Keep the Csound 6 plugins installed.
+- [FFmpeg and FFprobe](https://ffmpeg.org/download.html) on `PATH` for sample imports and compressed Singer files in Csound exports. Direct [audio file export](BACKEND.md#offline-audio-export) requires a Linux or macOS backend. Docker Desktop with Linux containers supports that workflow on Windows.
+
+Install [uv](https://docs.astral.sh/uv/getting-started/installation/#winget) and [Rust with Cargo](https://rustup.rs/) if needed. The default build uses the Rust MSVC toolchain even without external MIDI.
 
 ```powershell
-powershell -ExecutionPolicy Bypass -c "irm https://astral.sh/uv/install.ps1 | iex"
+winget install --id astral-sh.uv -e
+winget install --id Rustlang.Rustup -e
 ```
 
-- Node.js + npm from [nodejs.org](https://nodejs.org/) or your preferred Windows package manager. Node 20+ is recommended.
-- Csound from [csound.com/download.html](https://csound.com/download.html). After installation, ensure the directory containing `csound.exe` is on your `PATH`.
-- Visual Studio Build Tools or Visual Studio with `Desktop development with C++` supplies the linker for the Rust parallel worker build.
-- Set environment variables for Csound: make sure csound.exe is in the Path, and set the path to the opcode DLL's:
-  - $env:Path = $env:Path + ";C:\....\Csound-6.18.1-windows-x64-binaries\build\Release"
-  - $env:OPCODE6DIR = "C:\....\Csound-6.18.1-windows-x64-binaries\build\Release" 
-  - $env:OPCODE6DIR64 = "C:\....\Csound-6.18.1-windows-x64-binaries\build\Release" 
-
-Confirm the installed tools in a new PowerShell window:
+Open a new PowerShell window and check the installed tools.
 
 ```powershell
+git --version
 uv --version
+cargo --version
 node --version
-npm --version
+npm.cmd --version
 csound --version
-```
-
-Project requirements:
-- Python `>= 3.13,< 3.14` is the project target (3.14 had issues on Windows because of a pre-release build)
-- Node + npm (Node 20+ recommended)
-- Csound runtime (for realtime synthesis via `ctcsound`)
-- Rust toolchain (`cargo`) to build the parallel worker and optional external MIDI helper
-
-Install Rust before syncing backend dependencies:
-
-```powershell
-winget install Rustlang.Rustup
+ffmpeg -version
+ffprobe -version
 ```
 
 ## 2. Get the source
 
-If you already have the repository, skip this section.
+If you already have the intended checkout, open its root directory. Otherwise clone the repository.
 
 ```powershell
-git clone <your-repo-url> Orchestron
+git clone https://github.com/thomassresearch/orchestron.git Orchestron
 Set-Location Orchestron
 ```
 
-## 3. Install backend dependencies
+Compare `node --version` with the version shown by `Get-Content .nvmrc`.
 
-Then create the Python 3.13 environment and sync backend dependencies:
+## 3. Install the backend
+
+Use Python 3.13 and the project lockfile. These commands create `.venv` and build the Rust worker. `uv run` uses the environment automatically.
 
 ```powershell
 uv python install 3.13
-uv sync --extra dev
-.\.venv\Scripts\Activate.ps1
+uv sync --locked --python 3.13 --extra dev
+uv run --locked --extra dev python -c "from backend.app.engine.ctcsound_loader import load_ctcsound_module; print(load_ctcsound_module().libcsound.csoundGetVersion())"
 ```
 
-The activation step is optional if you prefer running commands through `uv run`.
+The last command checks the Csound library that the app loads. Expect a value in the 6000s, such as `6181`. Windows uses the Python sequencer. Native worker validation covers macOS and Linux. If you need to build without Rust, use the deprecated Python worker fallback. Set `$env:VISUALCSOUND_BUILD_RUST_WORKER = "off"` before syncing and `$env:VISUALCSOUND_PARALLEL_WORKER = "python"` before starting. Keep both settings in that shell. See [compiled playback](BACKEND.md#compiled-sequencer-playback).
 
-Windows currently uses the Python sequencer; the optional Cython playback build
-targets macOS and Linux. Source installs also build the Rust parallel worker.
-Native worker validation currently covers macOS and Linux. For an explicit build
-without Rust, set `$env:VISUALCSOUND_BUILD_RUST_WORKER = "off"` before syncing and
-`$env:VISUALCSOUND_PARALLEL_WORKER = "python"` before starting (deprecated rollback).
-See [implementation selection](BACKEND.md#compiled-sequencer-playback).
+## 4. Build the frontend and run
 
-## 4. Install frontend dependencies
+From the repository root, install the locked frontend dependencies, build the UI and start one server.
 
 ```powershell
-Set-Location frontend
-npm ci
-Set-Location ..
+npm.cmd --prefix frontend ci
+npm.cmd --prefix frontend run build
+uv run --locked --extra dev uvicorn backend.app.main:app --ws-per-message-deflate false
 ```
 
-## 5. Recommended run mode (single URL)
+Open [Orchestron](http://127.0.0.1:8000/client/). Press **Ctrl+C** in the server terminal to stop. For later starts, repeat just the `uv run` command. After updating the source, repeat the dependency sync and frontend build steps.
 
-Build the frontend once, then serve it from FastAPI at `/client`.
+Native installations keep the library and audio assets in `backend/data/`. Stop the server before backing up that directory. Docker uses a separate volume. To move a song between installations, use [performance export and import](documentation/performance/performance_import_export.md). Stop the native server before using Docker on port 8000.
+
+## 5. Verify the installation
+
+In a second terminal, check the running server.
 
 ```powershell
-Set-Location frontend
-npm run build
-Set-Location ..
-uv run uvicorn backend.app.main:app --reload
+Invoke-RestMethod http://127.0.0.1:8000/api/health
+Invoke-RestMethod http://127.0.0.1:8000/api/health/realtime
+Invoke-RestMethod http://127.0.0.1:8000/api/singer/status
+Invoke-RestMethod http://127.0.0.1:8000/api/render-jobs/capabilities
 ```
 
-Open:
-- API health: `http://localhost:8000/api/health`
-- App UI: `http://localhost:8000/client`
+- Both health endpoints should report `ok`. To test sound, choose **Instrument Design → New instrument → Playable instrument → Create**, click **Audition** and play **C4**.
+- Singer reports `disabled` by default because the native server has no `ORCHESTRON_SINGER_SOCKET`. Starting just the Singer container leaves its socket inside Docker. Use the [full stack](INSTALL.docker.md) to prepare new takes.
+- An empty list of audio export formats is expected on a native Windows backend.
 
-## 6. Optional dev mode (separate frontend + backend)
+## 6. Optional development mode
 
-Use this mode if you want Vite hot reload.
-
-Start backend:
+For hot reload, stop the previous server and run the backend from the repository root.
 
 ```powershell
-uv run uvicorn backend.app.main:app --reload
+uv run --locked --extra dev uvicorn backend.app.main:app --reload --ws-per-message-deflate false
 ```
 
-In a second PowerShell window:
+Set these values in `frontend/.env.development.local` so Vite uses the local backend during development.
 
-```powershell
-Set-Location frontend
-@"
-VITE_API_BASE=http://localhost:8000/api
-VITE_BACKEND_BASE=http://localhost:8000
-VITE_WS_BASE=ws://localhost:8000
-"@ | Set-Content .env.local
-npm run dev
+```dotenv
+VITE_API_BASE=http://127.0.0.1:8000/api
+VITE_BACKEND_BASE=http://127.0.0.1:8000
+VITE_WS_BASE=ws://127.0.0.1:8000
 ```
 
-Open:
-- Frontend dev server: `http://localhost:5173`
-- Backend API: `http://localhost:8000`
-
-## 7. MIDI setup on Windows (loopMIDI + host bridge)
-
-Internal sequencers, piano rolls, and controller lanes work immediately through VisualCSound's built-in `internal:loopback` path and do not need any Windows MIDI device.
-
-For external DAW/app MIDI into VisualCSound:
-
-1. Install and start [loopMIDI](https://www.tobias-erichsen.de/software/loopmidi.html).
-2. Create a virtual port, for example `Orchestron Loopback`.
-3. Start the backend with a host bridge token:
+In a second terminal at the repository root, start Vite.
 
 ```powershell
-$env:VISUALCSOUND_HOST_MIDI_TOKEN = "dev-midi-token"
-uv run uvicorn backend.app.main:app --reload
+npm.cmd --prefix frontend run dev -- --host 127.0.0.1 --strictPort
 ```
 
-4. In a second terminal, run the Rust host bridge against `ws://127.0.0.1:8000/ws/host-midi` with the same token:
+Open [the development UI](http://127.0.0.1:5173/). Restart Vite after changing the settings. Use the direct commands above in PowerShell. The Makefile expects a Unix shell.
+
+## 7. Optional external MIDI
+
+The built-in keyboard and sequencers use `internal:loopback` without a helper. For a DAW, create a virtual input with [loopMIDI](https://www.tobias-erichsen.de/software/loopmidi.html) and send your DAW output to that port. For hardware, connect the keyboard directly.
+
+Stop the native server and restart it with a private token. Replace the example value in both terminals.
 
 ```powershell
-$env:VISUALCSOUND_HOST_MIDI_TOKEN = "dev-midi-token"
+$env:VISUALCSOUND_HOST_MIDI_TOKEN = "replace-with-your-token"
+uv run --locked --extra dev uvicorn backend.app.main:app --ws-per-message-deflate false
+```
+
+In another terminal at the repository root, start the [host MIDI helper](host-midi-helper/README.md).
+
+```powershell
+$env:VISUALCSOUND_HOST_MIDI_TOKEN = "replace-with-your-token"
 cargo run --manifest-path host-midi-helper/Cargo.toml -- --backend-ws ws://127.0.0.1:8000/ws/host-midi
 ```
-5. Route your DAW or other MIDI app output to that loopMIDI port.
-6. In Orchestron, open Instrument Design and bind that helper-provided input in the Runtime panel `MIDI Input` dropdown.
 
-## 8. Verification checklist
+Choose the helper input in [Instrument Design → Runtime → MIDI Input](documentation/configuration/midi_setup_and_inputs.md). If the port is missing, check the routing, the token in both terminals and the helper’s connection messages.
 
-After startup, verify:
+## 8. Troubleshooting
 
-```powershell
-Invoke-RestMethod http://localhost:8000/api/health
-Invoke-RestMethod http://localhost:8000/api/health/realtime
-```
-
-Expected: both responses include `status` with the value `ok`.
-
-## 9. Troubleshooting
-
-### `csound` is not recognized as a command
-
-- Add the Csound installation directory containing `csound.exe` to your `PATH`.
-- Open a new PowerShell window and rerun `csound --version`.
-
-### `ctcsound not available; using mock realtime engine`
-
-- Ensure Csound is installed and `csound --version` works.
-- Install Visual Studio Build Tools with `Desktop development with C++` if the Rust worker or another native dependency reports a missing linker.
-- Reinstall the Python bindings from the project environment:
-
-```powershell
-.\.venv\Scripts\Activate.ps1
-uv pip install --force-reinstall ctcsound mido
-```
-
-### `/client` returns frontend build not found
-
-Build the frontend first:
-
-```powershell
-Set-Location frontend
-npm run build
-Set-Location ..
-```
-
-### Frontend dev mode cannot reach API, icons, or websocket
-
-- Ensure `frontend/.env.local` contains:
-  - `VITE_API_BASE=http://localhost:8000/api`
-  - `VITE_BACKEND_BASE=http://localhost:8000`
-  - `VITE_WS_BASE=ws://localhost:8000`
-- Restart `npm run dev` after editing `.env.local`.
-
-### No MIDI inputs are available
-
-- Internal app MIDI still works through `internal:loopback`.
-- Start loopMIDI before starting the helper.
-- Confirm at least one loopMIDI port exists.
-- Confirm the backend and helper use the same `VISUALCSOUND_HOST_MIDI_TOKEN`.
-- Restart the helper after changing Windows MIDI device or loopMIDI configuration.
-- If you specifically need the legacy native `mido` backend, install `python-rtmidi` separately after the base setup; it is no longer required for the default Python 3.13 environment.
-
-### PowerShell blocks `Activate.ps1`
-
-- Run all backend commands with `uv run ...`, or allow local activation scripts for your user profile:
-
-```powershell
-Set-ExecutionPolicy -Scope CurrentUser RemoteSigned
-```
-
-## 10. Windows-specific notes
-
-- The repo's `make` shortcuts are aimed at Unix-like shells. On Windows, use the direct `npm` and `uv` commands shown above instead of installing `make`.
-- You do not need Chocolatey, `nvm-windows`, or a global `vite` install just to run this project.
-- The project now targets Python 3.13 across platforms to avoid Python 3.14 pre-release/alpha resolver issues on Windows.
+- **Mock engine or silent audio** — Check that `Get-Command csound` finds the x64 executable. For a custom installation, set `$env:VISUALCSOUND_CSOUNDLIB_PATH` to the full path of `csound64.dll` and `$env:OPCODE6DIR64` to the directory containing the plugin DLLs in the server terminal. Repeat the library check in step 3. The API can report healthy even when the mock engine produces silence.
+- **Missing compiler or linker** — Check the MSVC build tools, Windows SDK and `cargo --version`. Repeat the sync in step 3.
+- **Frontend build missing** — Run `npm.cmd --prefix frontend run build` from the repository root and reopen `/client/`.
+- **Development UI cannot reach the backend** — Verify the three Vite settings in step 6 and restart Vite. Check older `frontend/.env.local` files for conflicting values.
+- **PowerShell blocks activation or npm scripts** — Use `uv run` and `npm.cmd` as shown above. No activation script or execution policy change is required.

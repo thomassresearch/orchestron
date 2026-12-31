@@ -1,6 +1,6 @@
 # Basic ADSR MIDI Instrument (Template)
 
-**Navigation:** [Up](categories/samplers_templates.md) | [Previous](sample_player_instrument.md) | [Next](../performance/standard_effects.md) | [Instruments A–Z](instrument_index.md)
+**Navigation:** [Up](categories/samplers_templates.md) | [Previous](solo_singer.md) | [Next](../performance/standard_effects.md) | [Instruments A–Z](instrument_index.md)
 
 Use this template to start a MIDI instrument with a ready-made volume envelope. It has no sound source yet and stays out of the Perform rack until you finish it.
 
@@ -18,4 +18,4 @@ Follow the four constants into `madsr`. They set attack, decay, sustain and rele
 
 See the [envelope nodes](../instrument_design/supported_opcodes.md#envelope) in the Opcode and Building Block Reference.
 
-**Navigation:** [Up](categories/samplers_templates.md) | [Previous](sample_player_instrument.md) | [Next](../performance/standard_effects.md) | [Instruments A–Z](instrument_index.md)
+**Navigation:** [Up](categories/samplers_templates.md) | [Previous](solo_singer.md) | [Next](../performance/standard_effects.md) | [Instruments A–Z](instrument_index.md)

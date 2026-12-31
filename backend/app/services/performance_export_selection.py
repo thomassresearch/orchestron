@@ -33,12 +33,19 @@ def resolve_export_lane_channels(request: PerformanceCsdExportRequest) -> Perfor
     if not routes:
         return request
     config = request.sequencer_config
+    snapshot = request.performance_export.performance.config.model_extra or {}
+    arrangement = (snapshot.get("sequencer") or {}).get("clipArrangement") or {}
+    owners = {lane["id"]: lane["instrumentId"] for lane in arrangement.get("lanes", [])
+              if lane.get("source") == "score" and lane.get("instrumentId")}
+
     def route(tracks):
         result = []
         for track in tracks:
             channel = routes.get(lane_id(track.track_id), track.midi_channel)
             if channel:
                 updates = {"midi_channel": channel}
+                if track.track_id in owners and hasattr(track, "instrument_id"):
+                    updates["instrument_id"] = owners[track.track_id]
                 sync = getattr(track, "sync_to_track_id", None)
                 if sync in routes and not routes[sync]:
                     updates["sync_to_track_id"] = None

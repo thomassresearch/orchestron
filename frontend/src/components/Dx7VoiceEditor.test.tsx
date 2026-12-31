@@ -72,6 +72,9 @@ it("retains imported bytes, supports spaces in a voice name and applies the draf
   bytes[dx7Offset(5)] = 127;
   bytes[dx7Offset(5) + 6] = 127;
   bytes[dx7Offset(5) + 7] = 127; // ROM4A HORNS, OP5 envelope level 4.
+  bytes[126] = 110;
+  bytes[130] = 127;
+  bytes[133] = 127;
   const change = vi.fn(), close = vi.fn();
   render(<Dx7VoiceEditor language="english" node={{ ...base, params: { voice: encodeDx7(bytes) } }} onClose={close} onChange={change} />);
   const fm = fm6Copy("english"), copy = dx7Copy("english");
@@ -83,6 +86,12 @@ it("retains imported bytes, supports spaces in a voice name and applies the draf
   expect(dx7Envelope(bytes, dx7Offset(5))).toEqual(dx7Envelope(bytes.map(v => Math.min(v, 99)), dx7Offset(5)));
   const points = inspector.getByRole("img").querySelector("polyline")!.getAttribute("points")!.split(" ");
   expect(points[points.length - 1].split(",")[1]).toBe(points[1].split(",")[1]); // Same height as L1 = 99.
+  const globals = screen.getByText(copy.globals);
+  fireEvent.click(globals);
+  const pitch = within(globals.closest("details")!);
+  expect((pitch.getByRole("slider", { name: `${copy.rate} 1` }) as HTMLInputElement).valueAsNumber).toBe(110);
+  expect((pitch.getByRole("slider", { name: `${copy.levelEG} 1` }) as HTMLInputElement).valueAsNumber).toBe(127);
+  expect(dx7Envelope(bytes, 126, bytes[133])).toEqual(dx7Envelope(bytes.map(v => Math.min(v, 99)), 126, 99));
   const name = screen.getByRole("textbox", { name: "Voice name" });
   for (const text of ["My", "My ", "My Voice"]) fireEvent.change(name, { target: { value: text } });
   fireEvent.click(screen.getByRole("button", { name: fm6Copy("english").apply }));

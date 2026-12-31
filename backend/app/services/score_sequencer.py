@@ -51,6 +51,12 @@ def index_score_notes(prepared):
                 score_by_pitch=tuple(by_pitch), score_by_id=by_id)
 
 
+def vocal_attacks(pad, vocals):
+    """Match by stable note ID before MIDI retrigger shortening. Missing attacks stay rests."""
+    silent = set(vocals.get("silentNoteIds", ()))
+    return {key: note for key, note in pad.score_by_id.items() if key not in silent and note.velocity > 0}
+
+
 def compile_score_track(request, tempo):
     timing = SequencerTimingRuntime(**{**request.timing.model_dump(), "tempo_bpm": tempo, "beat_unit": "meter"})
     supplied = {p.pad_index: p for p in request.pads}
@@ -152,6 +158,10 @@ def reconcile(runtime, config):
     for identity, state in list(runtime._score_states.items()):
         track = config.tracks.get(identity)
         if track is None or not track.is_score:
+            continue
+        if track.is_singer and runtime.singer_bus is not None:
+            # A live edit can move a held arpeggiator input to a direct Singer.
+            runtime._release_track_notes_locked(identity, track.midi_channel)
             continue
         pad = runtime._active_pad_runtime(track)
         local = runtime._local_transport_offset_for(track, runtime._absolute_subunit)

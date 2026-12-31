@@ -10,6 +10,7 @@ import sys
 import threading
 from typing import Any, Callable
 
+from backend.app.engine import singer_bus
 from backend.app.engine.performance_controllers import PerformanceControllers
 from backend.app.engine.browser_audio_pcm import (
     DEFAULT_BROWSER_AUDIO_SAMPLE_RATE,
@@ -65,6 +66,7 @@ class CsoundWorker:
         self._host_midi_lock = threading.Lock()
         self._host_midi_callbacks: dict[str, Any] = {}
         self._midi_scheduler = EngineMidiScheduler()
+        self.singer_bus = None
         self._sample_voices: SampleVoices | None = None
         self.performance_controllers = PerformanceControllers(self.queue_control_channels)
         self._midi_output = EngineMidiOutputAdapter(
@@ -255,6 +257,8 @@ class CsoundWorker:
         sample = self.render_sample_cursor
         self._midi_scheduler.reset()
         self._midi_scheduler.set_engine_sample_rate(self.runtime_sample_rate)
+        if self.singer_bus is not None:
+            self.singer_bus.panic = True
         self._midi_scheduler.panic_samples(sample)
         for channel in range(16):
             for controller in (64, 120, 123):
@@ -325,6 +329,13 @@ class CsoundWorker:
             self._host_midi_enabled = True
             self._midi_scheduler.reset()
             self._midi_scheduler.set_engine_sample_rate(source_sr)
+            self.singer_bus = singer_bus.SingerBus.create(csd, source_sr, source_ksmps, self.lane_output)
+            if self.singer_bus is not None:
+                from backend.app.engine.partition_native import configure_audio_abi
+                width = int(csound.sizeOfMYFLT())
+                if width != self.singer_bus.pcm.itemsize:
+                    raise RuntimeError("Singer requires double precision Csound")
+                configure_audio_abi(self._ctcsound.libcsound, width)
             bindings = parse_bindings(csd)
             self._midi_scheduler.sample_channels = frozenset(bindings)
             self._sample_voices = SampleVoices(bindings, source_sr, source_ksmps) if bindings else None
@@ -442,6 +453,8 @@ class CsoundWorker:
                 self._apply_boundary_actions()
                 block_start_sample = sample_start + source_frames_rendered
                 block_end_sample = block_start_sample + source_ksmps
+                if self.singer_bus is not None:
+                    self.singer_bus.begin()
                 if before_block is not None:
                     if before_block_arity >= 2:
                         before_block(block_index, block_start_sample)
@@ -453,6 +466,8 @@ class CsoundWorker:
                 )
 
                 self._apply_control_channels(csound)
+                if self.singer_bus is not None:
+                    self.singer_bus.send(csound)
                 result = csound.performKsmps()
                 if result != 0:
                     with self._lock:
@@ -556,6 +571,7 @@ class CsoundWorker:
         self._render_sample_cursor = 0
         self._host_midi_enabled = False
         self._host_midi_callbacks = {}
+        self.singer_bus = None
         self._sample_voices = None
         self._midi_scheduler.sample_channels = frozenset()
         self._midi_scheduler.reset()
@@ -609,6 +625,7 @@ class CsoundWorker:
             return
 
         self._host_midi_enabled = False
+        self.singer_bus = None
         self._sample_voices = None
         self._midi_scheduler.sample_channels = frozenset()
         self._midi_scheduler.reset()
@@ -1001,6 +1018,7 @@ class CsoundWorker:
         self._runtime_nchnls = self._extract_orchestra_numeric_scalar(csd, "nchnls") or 2
         self._runtime_ksmps = self._extract_orchestra_numeric_scalar(csd, "ksmps") or 32
         self._render_sample_cursor = 0
+        self.singer_bus = None
         self._sample_voices = None
         self._midi_scheduler.sample_channels = frozenset()
         self._midi_scheduler.reset()

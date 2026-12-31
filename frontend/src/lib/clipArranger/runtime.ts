@@ -1,4 +1,4 @@
-import { laneInstrument } from "./instrumentLanes";
+import { laneInstrument, scoreBinding } from "./instrumentLanes";
 import type { SequencerInstrumentBinding } from "../../types";
 import { scheduleContributions, logicalRepeatIndex, transposePlans } from "./transposeModel";
 import type { OffsetPlan } from "./transposition";
@@ -10,7 +10,7 @@ import { arrangementTimings, sourceKeys } from "./migration";
 import { CLIP_LIMITS, localBeatTicks, occurrenceLoop, resolveClip, resolveContent, validateArrangement, type ClipLane, type PatternTiming, type DefinitionDraft, type PatternDefinition } from "./model";
 
 export type RuntimeClipSchedule = { version: 1 | 2 | 3 | 4; transpose_plans?: OffsetPlan[]; end: number; cycle_ticks: number | null; clips: { id: string; start: number; length: number; offset: number; mode: "once" | "loop"; repeat_index_base?: number; placement_count?: number; loop_start?: number; loop_transpose_by_iteration?: true; content: { pad: number | null; length: number; transpose_refs?: number[] }[] }[] };
-export type LivePreviews = ReadonlyMap<string, { padIndex?: number }>;
+export type LivePreviews = ReadonlyMap<string, { padIndex?: number; patternId?: string }>;
 type AuditionContext = { laneId: string; schedule: RuntimeClipSchedule };
 type AuditionState = SequencerState & { livePreviewSlots?: Record<string, number>; clipAuditionContext?: AuditionContext; padAuditionContext?: AuditionContext };
 /** The standalone arpeggiator update must carry the same session-only schedule. */
@@ -130,9 +130,16 @@ export function withPadAudition(state: AuditionState, preview: import("../markov
 export function attachClipSchedules<T extends import("../../types").SessionSequencerConfigRequest>(state: SequencerState, config: T, bindings: SequencerInstrumentBinding[] = []): T {
   const model = state.clipArrangement;
   const padAudition = (state as AuditionState).padAuditionContext;
-  if (!model && !padAudition) return config;
+  if (!model && !padAudition) {
+    if (!config.score_tracks?.length || !bindings.length) return config;
+    return { ...config, score_tracks: config.score_tracks.map(track => {
+      const owner = scoreBinding(track.track_id, state, bindings);
+      return { ...track, instrument_id: owner?.id };
+    }) };
+  }
   const schedules = new Map((model?.lanes ?? []).map(lane => [lane.id, runtimeSchedule(state, lane)]));
   const owners = new Map(model?.lanes.map(l => [l.id, laneInstrument(l, state, bindings)?.id]));
+  for (const track of config.score_tracks ?? []) owners.set(track.track_id, scoreBinding(track.track_id,state,bindings)?.id);
   const ownership = (id: string) => {
     const owner = owners.get(parseDrummerRowRuntimeTrackId(id)?.drummerTrackId ?? id);
     return owner ? { instrument_id: owner } : {};
@@ -149,7 +156,7 @@ export function attachClipSchedules<T extends import("../../types").SessionSeque
   return { ...config,
     playback_end_step: !model || state.arrangerLoopSelection ? config.playback_end_step : Math.ceil(model.end / 2520),
     tracks: config.tracks.map(track => ({ ...track, ...ownership(track.track_id), ...auditionFor(track.track_id), ...(scheduleFor(track.track_id) ? { clip_schedule: scheduleFor(track.track_id), pad_loop_sequence: [] } : {}) })),
-    score_tracks: config.score_tracks?.map(track => ({ ...track, ...ownership(track.track_id), ...auditionFor(track.track_id), ...(schedules.has(track.track_id) ? { clip_schedule: schedules.get(track.track_id), pad_loop_sequence: [] } : {}) })),
+    score_tracks: config.score_tracks?.map(track => ({ ...track, instrument_id: owners.get(track.track_id), ...auditionFor(track.track_id), ...(schedules.has(track.track_id) ? { clip_schedule: schedules.get(track.track_id), pad_loop_sequence: [] } : {}) })),
     controller_tracks: config.controller_tracks.map(track => ({ ...track, ...auditionFor(track.track_id), ...(schedules.has(track.track_id) ? { clip_schedule: schedules.get(track.track_id), pad_loop_sequence: [] } : {}) })),
     arpeggiators: config.arpeggiators?.map(track => ({ ...track, ...auditionFor(track.arpeggiator_id), ...(schedules.has(track.arpeggiator_id) ? { clip_schedule: schedules.get(track.arpeggiator_id), pad_loop_sequence: [] } : {}) })) };
 }
@@ -181,6 +188,7 @@ export function clipAuditionState(state: SequencerState, draft: DefinitionDraft,
   const next = structuredClone(song), lane = next.clipArrangement!.lanes.find(l => l.id === draft.target.laneId);
   if (!lane) throw new Error("The audition lane no longer exists.");
   lane.definitions = structuredClone(clipAuditionDefinitions(lane, draft));
+  if (lane.definitions.some(d => d.kind === "pattern" && d.source === "score" && d.payload.vocals)) next.clipArrangement!.version = next.clipArrangement!.version===16 || lane.definitions.some(d=>d.kind==="pattern"&&d.source==="score"&&d.payload.vocals?.expressionOverrides) ? 16 : next.clipArrangement!.version===15 || lane.definitions.some(d=>d.kind==="pattern"&&d.source==="score"&&d.payload.vocals?.harmonyEdits?.version===2) ? 15 : next.clipArrangement!.version===14 || lane.definitions.some(d=>d.kind==="pattern"&&d.source==="score"&&d.payload.vocals?.harmonyEdits) ? 14 : 13;
   const patterns = lane.definitions.filter(d => d.kind === "pattern"), slots = new Map(patterns.map((p, i) => [p.id, i]));
   const timing = arrangementTimings(next)[lane.id];
   // Use the exact schedule for every saved format. This view is session-only.

@@ -161,6 +161,13 @@ input[type="range"] {
 }
 .engine-status { display: flex; align-items: center; flex-wrap: wrap; gap: 2px 12px; font-size: .72rem; }
 .engine-status-embedded { flex: 1 1 auto; min-width: 0; }
+.engine-fallback-tooltip {
+  position: absolute; bottom: 100%; z-index: 40; width: min(26rem, 100vw - 16px);
+  max-height: 40dvh; overflow: auto; overflow-wrap: anywhere; white-space: pre-wrap;
+  padding: 8px 12px; border: 1px solid #52677d; border-radius: 6px;
+  background: #111c2c; color: #f1f5f9; font-size: .8125rem; line-height: 1.45;
+  box-shadow: 0 4px 12px #0006;
+}
 /* Long CPU lists scroll without increasing the footer's preferred width. */
 .engine-cpus { display: flex; flex: 1 1 6rem; contain: inline-size; min-width: 0; gap: 8px; overflow-x: auto; white-space: nowrap; }
 .engine-cpus:empty { display: none; }

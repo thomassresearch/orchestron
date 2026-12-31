@@ -111,3 +111,75 @@ it("meters queued PCM against the current refill target and clears stale reading
   await act(async () => { useAppStore.setState({ activeSessionState: "compiled" }); });
   expect(screen.queryByRole("meter")).toBeNull();
 });
+
+function singleStats(fallback_reason: string | null): EngineStats {
+  return { ...observation, renderer: { ...observation.renderer!, selected: "single", worker_count: 1, fallback_reason } };
+}
+
+it("explains fallback on hover and focus and updates with the next observation", async () => {
+  const reason = "parallel_start_failed: Worker 2, CPU assignment failed";
+  vi.spyOn(api, "getEngineStats").mockResolvedValueOnce(singleStats("capacity_unknown"))
+    .mockResolvedValueOnce(singleStats(reason)).mockResolvedValue(observation);
+  useAppStore.setState({ activeSessionId: "one", activeSessionState: "running" });
+  render(<EngineStatusLine embedded />);
+  await act(async () => {});
+  const label = screen.getByText("Single fallback");
+  expect(screen.queryByRole("tooltip")).toBeNull();
+  fireEvent.mouseEnter(label);
+  expect(screen.getByRole("tooltip").textContent).toContain("could not determine");
+  expect(screen.getByText("capacity_unknown")).toBeTruthy();
+  fireEvent.mouseLeave(label);
+  expect(screen.queryByRole("tooltip")).toBeNull();
+  act(() => label.focus());
+  expect(label.getAttribute("aria-describedby")).toBe(screen.getByRole("tooltip").id);
+  await act(async () => { await vi.advanceTimersByTimeAsync(1000); });
+  expect(screen.getByRole("tooltip").textContent).toContain("could not start");
+  expect(screen.getByText(reason)).toBeTruthy();
+  expect(screen.queryByText("capacity_unknown")).toBeNull();
+  fireEvent.keyDown(label, { key: "Escape" });
+  expect(screen.queryByRole("tooltip")).toBeNull();
+  fireEvent.mouseEnter(label);
+  await act(async () => { await vi.advanceTimersByTimeAsync(1000); });
+  expect(screen.queryByRole("tooltip")).toBeNull();
+  expect(screen.getByText("Parallel (3)")).toBeTruthy();
+});
+
+it("shows the exact detection error only while capacity is unknown", async () => {
+  const capacity_error = "FileNotFoundError: [Errno 2] No such file or directory: '/sys/fs/cgroup/session/cpu.max'";
+  const stats = singleStats("capacity_unknown");
+  stats.renderer!.capacity_error = capacity_error;
+  vi.spyOn(api, "getEngineStats").mockResolvedValueOnce(stats).mockResolvedValue({
+    ...stats, renderer: { ...stats.renderer!, fallback_reason: "insufficient_cpu_capacity" }
+  });
+  useAppStore.setState({ activeSessionId: "one", activeSessionState: "running" });
+  render(<EngineStatusLine embedded />);
+  await act(async () => {});
+  fireEvent.mouseEnter(screen.getByText("Single fallback"));
+  expect(screen.getByRole("tooltip").textContent).toContain(capacity_error);
+  expect(screen.getByText("capacity_unknown")).toBeTruthy();
+  await act(async () => { await vi.advanceTimersByTimeAsync(1000); });
+  expect(screen.getByRole("tooltip").textContent).not.toContain(capacity_error);
+});
+
+it("localizes multiple planner reasons and preserves unfamiliar codes", async () => {
+  const reason = "soundfont_handle_unknown,insufficient_concurrency,new_code";
+  vi.spyOn(api, "getEngineStats").mockResolvedValue(singleStats(reason));
+  useAppStore.setState({ activeSessionId: "one", activeSessionState: "running", guiLanguage: "german" });
+  render(<EngineStatusLine />);
+  await act(async () => {});
+  fireEvent.mouseEnter(screen.getByText("Einzel-Rendering als Rückfall"));
+  expect(screen.getByRole("tooltip").textContent).toContain("Verbinde sfload");
+  expect(screen.getByRole("tooltip").textContent).toContain("unabhängige Gruppen");
+  expect(screen.getByText(reason)).toBeTruthy();
+});
+
+it.each([{ reason: null, label: "Single" }, { reason: "parallel_disabled", label: "Parallel playback disabled on server" }])(
+  "keeps $label separate from fallback", async ({ reason, label }) => {
+    vi.spyOn(api, "getEngineStats").mockResolvedValue(singleStats(reason));
+    useAppStore.setState({ activeSessionId: "one", activeSessionState: "running" });
+    render(<EngineStatusLine />);
+    await act(async () => {});
+    fireEvent.mouseEnter(screen.getByText(label));
+    expect(screen.queryByRole("tooltip")).toBeNull();
+  }
+);

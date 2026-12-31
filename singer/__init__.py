@@ -1,0 +1,1 @@
+"""Orchestron private CPU singer."""

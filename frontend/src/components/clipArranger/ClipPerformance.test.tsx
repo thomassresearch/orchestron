@@ -303,7 +303,7 @@ it.each([320, 1000])("follows song playback between the center and the authored 
       const offset = visible() / 4;
       const beat = (timelineLeft(viewport) + offset) / 100;
       const ruler = container.querySelector<HTMLElement>("[data-arranger-ruler]")!;
-      fireEvent.wheel(ruler, { ctrlKey: true, deltaY: 20, clientX: viewportWidth - visible() + offset });
+      fireEvent.wheel(ruler, { deltaY: 20, clientX: viewportWidth - visible() + offset });
       const beatWidth = parseFloat(container.querySelector<HTMLElement>('[title="Song end"]')!.style.left) / 80;
       expect(beatWidth).toBeLessThan(100);
       tick(41);
@@ -378,12 +378,12 @@ it.each(["MacIntel", "Win32", "Linux x86_64"])("leaves vertical and diagonal scr
 
     tick(32, false);
     expect(viewport.style.overflowX).toBe("");
-    expect(fireEvent.wheel(timeline, { deltaY: 20 })).toBe(platform === "MacIntel");
+    expect(fireEvent.wheel(timeline, { deltaY: 20 })).toBe(true);
     tick(33);
     expect(viewport.style.overflowX).toBe("hidden");
     fireEvent.click(follow);
     expect(viewport.style.overflowX).toBe("");
-    expect(fireEvent.wheel(header, { deltaY: 20 })).toBe(platform === "MacIntel");
+    expect(fireEvent.wheel(header, { deltaY: 20 })).toBe(true);
   } finally {
     os.mockRestore();
     width.mockRestore();
@@ -447,10 +447,9 @@ it.each(["MacIntel", "Win32", "Linux x86_64"])("anchors timeline input to the po
     const scale = () => parseFloat(songEnd.style.left) / songBeats;
     const beatAt = (offset: number) => (viewport.scrollLeft + offset) / scale();
     vi.spyOn(viewport, "getBoundingClientRect").mockReturnValue(DOMRect.fromRect({ x: 80, width: 1000 }));
-    const mac = platform === "MacIntel";
     const wheel = (target: HTMLElement, offset: number, init: WheelEventInit = {}) =>
       fireEvent.wheel(target, { clientX: 80 + parseFloat(header.style.width) + offset,
-        ctrlKey: mac, deltaY: -3, deltaMode: WheelEvent.DOM_DELTA_LINE, ...init });
+        ctrlKey: true, deltaY: -3, deltaMode: WheelEvent.DOM_DELTA_LINE, ...init });
 
     viewport.scrollLeft = 1200;
     const originalScale = scale(), originalSlider = slider.value;
@@ -472,7 +471,14 @@ it.each(["MacIntel", "Win32", "Linux x86_64"])("anchors timeline input to the po
     expect(beatAt(0)).toBeCloseTo(firstVisibleBeat);
     expect(wheel(ruler, 90, { deltaX: 40, deltaY: 1, ctrlKey: false })).toBe(true);
     expect(wheel(ruler, 90, { shiftKey: true })).toBe(true);
-    if (mac) expect(wheel(clip, 90, { ctrlKey: false })).toBe(true);
+    expect(wheel(clip, 90, { ctrlKey: false })).toBe(true);
+    expect(wheel(header, -90, { ctrlKey: false })).toBe(true);
+    const label = ruler.querySelector("span") ?? ruler;
+    const beat = beatAt(320);
+    expect(wheel(label, 320, { ctrlKey: false })).toBe(false);
+    expect(scale()).toBeGreaterThan(originalScale);
+    expect(beatAt(320)).toBeCloseTo(beat);
+    expect(wheel(ruler, 320, { ctrlKey: false, deltaY: 3 })).toBe(false);
     expect(scale()).toBeCloseTo(originalScale);
 
     const center = (1000 - parseFloat(header.style.width)) / 2;

@@ -333,7 +333,7 @@ def command(config, patches, op, value):
                 mappings[node] = integer(cc, 1, 50, node)
         try:
             if effect_midi(owner):
-                config["version"] = 40
+                config["version"] = max(config["version"], 40)
         except ValueError as error:
             fail(str(error), "controllerMidiChannel")
         return reconcile(config, patches, value.get("choices"))

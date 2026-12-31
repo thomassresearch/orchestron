@@ -31,6 +31,7 @@ class Capture(Metadata):
     content: dict
     devices: list[dict] = Field(min_length=1, max_length=128)
     racks: list[dict] = Field(max_length=64)
+    singerTakes: dict | None = Field(default=None, exclude_if=lambda value: value is None)
     sampleAssets: dict = Field(default_factory=dict)
     warnings: list[str] = Field(default_factory=list, max_length=128)
 
@@ -83,6 +84,10 @@ def validate_fragment(request: Capture):
         "instruments": bindings,
         "sampleAssets": request.sampleAssets,
     }
+    if request.singerTakes is not None:
+        if request.patterns:
+            raise ValueError("Music-only material cannot carry Singer takes.")
+        doc["singerTakes"] = request.singerTakes
     validate_authored_clips(doc)
     if validate_authored_samples(doc)["sampleAssets"] != request.sampleAssets:
         raise ValueError("Unexpected sample references")

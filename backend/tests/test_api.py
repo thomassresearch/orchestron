@@ -169,12 +169,39 @@ def test_parallel_capacity_denial_starts_no_children_and_preserves_canonical(tmp
             info = client.get(f"/api/sessions/{session}").json()["renderer"]
             assert info["selected"] == "single" and info["fallback_reason"] == "insufficient_cpu_capacity"
             assert info["effective_cpus"] == 2 and info["capacity_known"]
+            assert info["capacity_error"] is None
             assert [lease.workers for lease in admission.leases] == [1]
         else:
             assert response.status_code == 500 and "insufficient_cpu_capacity" in response.text
             assert not admission.leases
         assert client.delete(f"/api/sessions/{session}").status_code == 204
         assert not admission.leases
+
+
+def test_parallel_capacity_error_reaches_engine_stats(tmp_path, monkeypatch):
+    from backend.app.engine.render_capacity import detect_render_capacity
+    from backend.tests.session_parallel_support import options, create_session
+
+    def read(path):
+        if path == "/proc/meminfo":
+            return "MemAvailable: 8388608 kB"
+        if path == "/proc/self/cgroup":
+            return "0::/session"
+        if path == "/proc/self/mountinfo":
+            return "1 0 0:1 / /sys/fs/cgroup rw - cgroup2 cgroup rw"
+        raise FileNotFoundError(2, "No such file or directory", path)
+
+    policy = options()
+    policy.admission.probe = lambda: detect_render_capacity(
+        read=read, platform="linux", affinity=set(range(12)), shared_available=2**26, descriptors_available=512)
+    with _client(tmp_path, renderer_options=policy) as client:
+        monkeypatch.setenv("VISUALCSOUND_FORCE_MOCK_ENGINE", "false")
+        session = create_session(client)
+        for suffix in ("", "/engine-stats"):
+            info = client.get(f"/api/sessions/{session}{suffix}").json()["renderer"]
+            assert info["selected"] == "single" and info["fallback_reason"] == "capacity_unknown"
+            assert info["capacity_known"] is False
+            assert info["capacity_error"] == "FileNotFoundError: [Errno 2] No such file or directory: '/sys/fs/cgroup/session/cpu.max'"
 
 
 def test_parallel_session_admission_counts_suffix_other_sessions_and_releases_on_stop(tmp_path, monkeypatch):
@@ -3452,6 +3479,9 @@ def test_performance_csd_score_export_inlines_score_and_rewrites_midi_opcodes(tm
     graph = payload["performanceExport"]["patch_definitions"][0]["graph"]  # type: ignore[index]
     graph["nodes"].extend(
         [
+            {"id": "tuned", "opcode": "cpstmid", "params": {"ifn": 10}},
+            {"id": "bend", "opcode": "cpsmidib", "params": {"irange": 2}},
+            {"id": "initial", "opcode": "cpsmidib_i", "params": {}},
             {"id": "pitch", "opcode": "cpsmidi", "params": {}, "position": {"x": 20, "y": 120}},
             {"id": "note", "opcode": "notnum", "params": {}, "position": {"x": 20, "y": 180}},
             {"id": "amp", "opcode": "ampmidi", "params": {"iscal": 1, "ifn": 1}, "position": {"x": 20, "y": 240}},
@@ -3480,7 +3510,9 @@ def test_performance_csd_score_export_inlines_score_and_rewrites_midi_opcodes(tm
             assert "-F Offline_Export.mid" not in csd
             assert "csound -d -W -o Offline_Export.wav" not in csd
             assert "massign" not in csd
-            assert "cpsmidinn(p4)" in csd
+            assert csd.count("cpsmidinn(p4)") == 4
+            assert " cpstuni p4, 10" in csd
+            assert " cpsmidib" not in csd
             assert "tablei(p5 / 128, 1, 1)" in csd
             assert "gk_vcs_score_cc[] init 2048" in csd
             assert "instr 9000" in csd
@@ -3501,6 +3533,8 @@ def test_performance_csd_score_export_inlines_score_and_rewrites_midi_opcodes(tm
 
             warnings = archive.read("Offline_Export/WARNINGS.txt").decode("utf-8")
             assert "approximates ampmidi node 'amp'" in warnings
+            assert "cpsmidib node 'bend' uses the unbent note" in warnings
+            assert "cpsmidib_i node 'initial' uses the unbent note" in warnings
 
 
 @pytest.mark.parametrize("tempo, beats_per_measure, start_step, end_step, headers", [
@@ -3847,6 +3881,15 @@ def test_performance_csd_export_rejects_always_on_effect_route_loop(tmp_path: Pa
         assert "Export Effect A" in diagnostics[1]
         assert "Export Effect B" in diagnostics[1]
         assert all(step["source"]["ports"] == ["left"] for step in feedback["routingPath"])
+
+
+def test_performance_csd_export_rejects_unknown_singer_audio_format(tmp_path: Path) -> None:
+    payload = _performance_csd_export_payload()
+    payload["singerAudioFormat"] = "aac"
+    with _client(tmp_path) as client:
+        response = client.post("/api/bundles/export/performance-csd", json=payload)
+        assert response.status_code == 422
+        assert "singerAudioFormat" in response.text
 
 
 def test_performance_csd_export_rejects_empty_midi_performance(tmp_path: Path) -> None:
@@ -9085,6 +9128,8 @@ def test_waveguide_performance_csd_export_shares_udos(tmp_path: Path, event_sour
      {"sw_width": 1.5, "sw_mono": 0, "sw_delay": 12, "sw_output": -6}),
     ("bit_crusher", {"bc_bits": 2, "bc_downsample": 64, "bc_drive": 24, "bc_mix": 0, "bc_output": -24},
      {"bc_bits": 8, "bc_downsample": 4, "bc_drive": 0, "bc_mix": 1, "bc_output": -6}),
+    ("foldover", {"fo_fold": .75, "fo_symmetry": -.4, "fo_mix": .25},
+     {"fo_fold": .5, "fo_symmetry": 0, "fo_mix": 1}),
     ("vocoder", {"voc_detail": 128, "voc_gain": -24, "voc_makeup": 24, "voc_output_ratio": 7.5, "voc_dry_wet": .01},
      {"voc_detail": 80, "voc_gain": -6, "voc_makeup": 3, "voc_output_ratio": 4, "voc_dry_wet": .0001}),
     ("harmonizer", {"hz_interval1": -24, "hz_interval2": 24, "hz_level1": 0, "hz_level2": 1, "hz_mix": 1, "hz_output": 0},
@@ -9234,7 +9279,9 @@ def test_tenor_saxophone_native_roundtrip_preserves_legato_and_controls(tmp_path
 
 
 @pytest.mark.parametrize("event_source", ["midiFile", "score"])
-@pytest.mark.parametrize("fixture", ["stereo_delay", "parametric_equalizer", "stereo_flanger", "stereo_widener", "bit_crusher", "harmonizer", "granular_capture", "granular_clouds", "stereo_moog_filter", "autopanner", "trance_gate", "stereo_auto_wah_wah"])
+@pytest.mark.parametrize("fixture", ["stereo_delay", "parametric_equalizer", "stereo_flanger", "stereo_widener",
+                                     "bit_crusher", "foldover", "harmonizer", "granular_capture", "granular_clouds",
+                                     "stereo_moog_filter", "autopanner", "trance_gate", "stereo_auto_wah_wah"])
 def test_continuous_effect_create_save_and_performance_exports(tmp_path, event_source, fixture):
     import re
 
@@ -9298,6 +9345,9 @@ def test_continuous_effect_create_save_and_performance_exports(tmp_path, event_s
         values = dict(bc_bits=2, bc_downsample=64, bc_drive=24, bc_mix=0, bc_output=-24)
         controls = [("Bit Depth", 2, 16, 8), ("Downsample Factor", 1, 64, 4),
                     ("Drive (dB)", 0, 24, 0), ("Mix", 0, 1, 1), ("Output (dB)", -24, 0, -6)]
+    elif fixture == "foldover":
+        values = dict(fo_fold=.75, fo_symmetry=-.4, fo_mix=.25)
+        controls = [("Fold", 0, 1, .5), ("Symmetry", -1, 1, 0), ("Mix", 0, 1, 1)]
     elif fixture == "harmonizer":
         values = dict(hz_interval1=-24, hz_interval2=24, hz_level1=0, hz_level2=1, hz_mix=1, hz_output=0)
         controls = [("Voice 1 Interval (semitones)", -24, 24, 7), ("Voice 2 Interval (semitones)", -24, 24, 12),
@@ -9411,6 +9461,9 @@ def test_continuous_effect_create_save_and_performance_exports(tmp_path, event_s
             assert " delay " in csd
         elif fixture == "bit_crusher":
             assert csd.count(" fold ") == 2 and "floor(" in csd
+        elif fixture == "foldover":
+            assert all(c["update_mode"] == "live" for c in listed["performance_controllers"])
+            assert csd.count(" mirror ") == 2 and csd.count(" ntrpol ") == 2
         elif fixture == "harmonizer":
             assert csd.count(" pvscale ") == 4 and csd.count(" pvsynth ") == 4
         else:
@@ -11795,17 +11848,18 @@ def test_public_parallel_worker_rollback_and_startup_failure(tmp_path, monkeypat
         assert not worker._coordinator.process_ids and not admission.leases
 
 
-def test_grain_of_salt_public_parallel_selection_and_default(tmp_path, monkeypatch):
+@pytest.mark.parametrize("rack, workers", [("grain_of_salt", 6), ("dronie_boy", 3)])
+def test_granular_rack_public_parallel_selection_and_default(tmp_path, monkeypatch, rack, workers):
     from backend.tests.session_parallel_support import unpinned_test_workers
     unpinned_test_workers(monkeypatch)
     from dataclasses import replace
     from backend.app.engine.csound_worker import CsoundWorker
-    from backend.tests.grain_render_support import grain_inputs
+    from backend.tests.grain_render_support import dronie_inputs, grain_inputs
     from backend.tests.session_parallel_support import options
 
     with _client(tmp_path) as client:
         monkeypatch.setenv('VISUALCSOUND_FORCE_MOCK_ENGINE', 'false')
-        targets, graph, mixer = grain_inputs()
+        targets, graph, mixer = dronie_inputs() if rack == "dronie_boy" else grain_inputs()
         assignments, saved = [], {}
         for target in targets:
             if target.patch.id not in saved:
@@ -11832,7 +11886,8 @@ def test_grain_of_salt_public_parallel_selection_and_default(tmp_path, monkeypat
         assert started.status_code == 200, started.text
         info = client.get(f'/api/sessions/{identity}').json()
         assert info['renderer']['selected'] == 'parallel', info['renderer']
-        assert info['renderer']['worker_count'] == 6
+        assert info['renderer']['worker_count'] == workers
+        assert info['renderer']['fallback_reason'] is None
         assert info['renderer']['coordination_frames'] == 256
         with client.websocket_connect(f'/ws/sessions/{identity}/browser-clock') as socket:
             socket.send_json({'type': 'claim_controller', 'audio_context_sample_rate': 48000,
@@ -12398,9 +12453,12 @@ def test_dx7_opcode_import_and_save(tmp_path: Path) -> None:
         programs = [INIT_VOICE] * 31 + read_sysex(dump)
         grand = bytearray(INIT_VOICE)
         grand[0] = 127  # ROM3B program 2, OP6 rate 1.
+        effect = bytearray(INIT_VOICE)
+        effect[130] = 127  # Program 5 of 5.syx, pitch envelope level 1.
         timpani = bytearray(INIT_VOICE)
         timpani[4 * 21 + 6] = 127  # ROM3A program 20, OP2 level 3.
         programs[1] = grand
+        programs[4] = effect
         programs[19] = timpani
         programs[7] = horns
         programs[22] = extended
@@ -13299,6 +13357,35 @@ def test_controller_gate_saved_performance_and_recovery_versions(tmp_path):
         assert client.put(endpoint, json={"config": {**config, "version": 36}}).status_code == 422
         track["pads"][0]["gateSteps"][1] = "invalid"
         assert client.put(endpoint, json={"config": config}).status_code == 422
+
+
+def test_pitch_opcode_catalog(tmp_path):
+    with _client(tmp_path) as client:
+        catalog = {item["name"]: item for item in client.get("/api/opcodes").json()}
+    signatures = {
+        "cpstuni": ("index ifn", "ii", "icps"),
+        "cpstun": ("ktrig kindex kfn", "kkk", "kcps"),
+        "cpstmid": ("ifn", "i", "icps"),
+        "cpsxpch": ("ipch iequal irepeat ibase", "iiii", "icps"),
+        "cpsmidinn": ("midinn", "k", "kcps"),
+        "cpsmidinn_i": ("midinn", "i", "icps"),
+        "cpspch": ("pch", "k", "kcps"),
+        "cpspch_i": ("pch", "i", "icps"),
+        "cpsmidib": ("irange", "i", "kcps"),
+        "cpsmidib_i": ("irange", "i", "icps"),
+    }
+    for name, (ports, rates, output) in signatures.items():
+        spec = catalog[name]
+        assert spec["documentation_url"] == f"https://csound.com/docs/manual/{name.removesuffix('_i')}.html"
+        assert [p["id"] for p in spec["inputs"]] == ports.split()
+        assert "".join(p["signal_type"] for p in spec["inputs"]) == rates
+        assert [(p["id"], p["signal_type"]) for p in spec["outputs"]] == [(output, output[0])]
+        for port in spec["inputs"]:
+            assert port["required"] == (port["id"] != "irange")
+            if port["id"] in {"ifn", "kfn", "irange"}:
+                assert port["default"] is None
+            if port["signal_type"] == "k":
+                assert set(port["accepted_signal_types"]) == {"k", "i"}
 
 
 def test_timing_and_comparison_opcode_catalog(tmp_path):
@@ -14419,3 +14506,509 @@ def test_parallel_soundfont_workers_load_managed_bank_and_match_single_pcm(tmp_p
             assert client.delete(f"/api/sessions/{sid}").status_code == 204
     assert np.max(np.abs(np.frombuffer(traces["single"], dtype="<f4"))) > .0001
     assert traces["single"] == traces["parallel"]
+
+def test_singer_dormant_data_and_invalid_updates_are_atomic(tmp_path):
+    config = json.loads((Path(__file__).parent / "fixtures/singer/contract.json").read_text())["config"]
+    with _client(tmp_path) as client:
+        saved = client.post("/api/performances", json={"name": "Dormant voice", "config": config})
+        assert saved.status_code == 201, saved.text
+        endpoint = f"/api/performances/{saved.json()['id']}"
+        before = client.get(endpoint).json()["config"]
+        assert before["singerTakes"] == config["singerTakes"]
+        assert before["instruments"][0]["singer"] == config["instruments"][0]["singer"]
+        assert client.put(endpoint, json={"config": {**config, "version": 40}}).status_code == 422
+        recovery = dict(version=23, sequencer=config["sequencer"], sequencerInstruments=config["instruments"],
+                        singerTakes=config["singerTakes"])
+        assert client.put("/api/app-state", json={"state": recovery}).status_code == 200
+        assert client.put("/api/app-state", json={"state": {**recovery, "version": 22}}).status_code == 422
+        config["sequencer"]["scoreTracks"][0]["pads"][0]["vocals"]["silentNoteIds"] = ["n1"]
+        assert client.put(endpoint, json={"config": config}).status_code == 422
+        assert client.put("/api/app-state", json={"state": recovery}).status_code == 422
+        assert client.get(endpoint).json()["config"] == before
+
+
+def test_singer_spline_anchors_round_trip_without_expansion(tmp_path):
+    config = json.loads((Path(__file__).parent / "fixtures/singer/contract.json").read_text())["config"]
+    row = config["sequencer"]["scoreTracks"][0]["pads"][0]["vocals"]["expression"][0]
+    row.update(dynamicsDb=[[0, -12], [5000, 0], [10000, -12]], splines=["dynamicsDb"])
+    with _client(tmp_path) as client:
+        response = client.post("/api/performances", json={"name": "Crescendo", "config": config})
+        assert response.status_code == 201, response.text
+        endpoint = f"/api/performances/{response.json()['id']}"
+        for invalid in [[], ["pitchCents", "pitchCents"], ["tension"], ["vibrato"], [None], "dynamicsDb"]:
+            row["splines"] = invalid
+            assert client.put(endpoint, json={"config": config}).status_code == 422
+        row["splines"] = ["dynamicsDb"]
+        saved = client.get(endpoint).json()["config"]
+        assert saved["sequencer"]["scoreTracks"][0]["pads"][0]["vocals"]["expression"] == [row]
+
+
+def test_singer_phrase_expression_validates_shared_ownership_and_keeps_sparse_points(tmp_path):
+    config = json.loads((Path(__file__).parent / "fixtures/singer/contract.json").read_text())["config"]
+    vocals = config["sequencer"]["scoreTracks"][0]["pads"][0]["vocals"]
+    curve = dict(noteIds=["n1", "n2"], control="dynamicsDb", points=[[0, -12], [5000, 3], [10000, -6]])
+    vocals["phraseExpression"] = [curve, dict(curve, control="pitchCents")]
+    with _client(tmp_path) as client:
+        saved = client.post("/api/performances", json={"name": "Swell", "config": config})
+        assert saved.status_code == 201, saved.text
+        endpoint = f"/api/performances/{saved.json()['id']}"
+        for invalid in [
+            [curve, dict(curve, noteIds=["n2"])], [dict(curve, noteIds=[])], [dict(curve, noteIds=["n3"])],
+            [dict(curve, noteIds=["n1", "n1"])], [dict(curve, control="vibrato")], [dict(curve, points=[])],
+            [dict(curve, points=[[0, 13]])], [dict(curve, points=[[5000, 0], [5000, 1]])],
+        ]:
+            vocals["phraseExpression"] = invalid
+            assert client.put(endpoint, json={"config": config}).status_code == 422
+        result = client.get(endpoint).json()["config"]["sequencer"]["scoreTracks"][0]["pads"][0]["vocals"]
+        assert result["phraseExpression"] == [curve, dict(curve, control="pitchCents")]
+
+
+def test_singer_shared_note_positions_round_trip_and_reject_conflicts(tmp_path):
+    config = json.loads((Path(__file__).parent / "fixtures/singer/contract.json").read_text())["config"]
+    words = config["sequencer"]["scoreTracks"][0]["pads"][0]["vocals"]["words"]
+    part = dict(id="part", text="noch", noteIds=["n1"], startPosition=3750)
+    words.append(dict(id="next", text="noch", syllables=[part]))
+    with _client(tmp_path) as client:
+        response = client.post("/api/performances", json={"name": "Two words", "config": config})
+        assert response.status_code == 201, response.text
+        endpoint = f"/api/performances/{response.json()['id']}"
+        for invalid in [0, -1, 2.5, 10000, True, None]:
+            part["startPosition"] = invalid
+            assert client.put(endpoint, json={"config": config}).status_code == 422
+        part["startPosition"] = 3750
+        saved = client.get(endpoint).json()["config"]
+        assert saved["sequencer"]["scoreTracks"][0]["pads"][0]["vocals"]["words"] == words
+
+
+@pytest.mark.parametrize("format_version", [41, 44])
+def test_singer_native_bundle_preserves_dormant_clip_and_roster(tmp_path, format_version):
+    fixture = json.loads((Path(__file__).parent / "fixtures/singer/contract.json").read_text())
+    config = fixture["config"]
+    vocal = fixture["clip"]["lanes"][0]["definitions"][0]["payload"]["vocals"]
+    if format_version == 44:
+        config["version"] = 44
+        fixture["clip"]["version"] = 16
+        layers = Path(__file__).parent / "fixtures/singer/expression.json"
+        vocal["expressionOverrides"] = json.loads(layers.read_text().replace('"a"', '"n1"'))
+    vocal["expression"][0]["splines"] = ["pitchCents"]
+    vocal["phraseExpression"] = [dict(noteIds=["n1", "n2"], control="dynamicsDb", points=[[0, -9], [8000, 2]])]
+    config["sequencer"]["clipArrangement"] = fixture["clip"]
+    payload = _performance_csd_export_payload()["performanceExport"]
+    config["instruments"][0]["patchId"] = payload["patch_definitions"][0]["sourcePatchId"]
+    payload["performance"]["config"] = config
+    with _client(tmp_path) as client:
+        # Fixture has manifest entries but deliberately no local audio.
+        assert client.post("/api/bundles/export/performance", json=payload).status_code == 400
+        exported = client.post("/api/bundles/export/performance?editable_only=true", json=payload)
+        assert exported.status_code == 200, exported.text
+        response = client.post(
+            "/api/bundles/import/expand",
+            content=exported.content,
+            headers={"Content-Type": "application/octet-stream", "X-File-Name": "singer.orch.json"},
+        )
+        assert response.status_code == 200, response.text
+        restored = response.json()["performance"]["config"]
+        assert restored["version"] == format_version
+        assert restored["sequencer"] == config["sequencer"]
+        assert "singerTakes" not in restored
+        assert restored["instruments"][0]["singer"] == config["instruments"][0]["singer"]
+
+
+def test_singer_reader_does_not_connect_even_with_a_mounted_socket(tmp_path, monkeypatch):
+    monkeypatch.setenv("ORCHESTRON_SINGER_AUTHORING", "0")
+    monkeypatch.setenv("ORCHESTRON_SINGER_SOCKET", str(tmp_path / "renderer.sock"))
+    with _client(tmp_path) as client:
+        assert client.get("/api/singer/status").json() == {"status": "disabled"}
+        assert client.get("/api/singer/voices").json()["detail"]["code"] == "disabled"
+        assert client.get("/api/runtime-config").status_code == 200
+
+
+def test_singer_discovery_is_read_only_and_optional(tmp_path, monkeypatch):
+    monkeypatch.delenv("ORCHESTRON_SINGER_SOCKET", raising=False)
+    with _client(tmp_path) as client:
+        assert client.get("/api/singer/status").json() == {"status": "disabled"}
+        service = client.app.state.singer.client
+        service.path = str(tmp_path / "absent.sock")
+        assert client.get("/api/singer/status").json() == {"status": "unavailable"}
+        monkeypatch.setattr(service, "_request", lambda *_: {"protocol": 2})
+        assert client.get("/api/singer/status").json() == {"status": "protocol_mismatch"}
+        monkeypatch.setattr(service, "_request", lambda *_: {
+            "protocol": 1, "catalog": "missing_bank", "epoch": "a" * 32, "state": "idle", "token": "secret",
+        })
+        assert client.get("/api/singer/status").json() == {"status": "missing_bank", "busy": False}
+        assert client.post("/api/singer/jobs", json={}).status_code == 404
+        assert client.get("/api/runtime-config").status_code == 200
+
+
+def test_score_on_singer_channel_reaches_arpeggiator(tmp_path):
+    from backend.app.engine.singer_bus import SingerBus
+
+    with _client(tmp_path) as client:
+        sid = _create_running_session(client)
+        runtime = client.app.state.container.session_service._sessions[sid]
+        # Supply the Singer channel that the mock engine does not create.
+        runtime.worker.singer_bus = SingerBus({2: 2}, 48000, 64, runtime.worker.lane_output)
+        note = dict(id="n", pitch=60, start_ticks=0, duration_ticks=20160)
+        config = dict(
+            score_tracks=[dict(track_id="lead", midi_channel=2, pads=[dict(pad_index=0, notes=[note])])],
+            arpeggiators=[
+                dict(arpeggiator_id="arp", input_channel=2, target_channel=1, enabled=True, playback_mode="live")
+            ],
+        )
+        response = client.post(f"/api/sessions/{sid}/sequencer/start", json={"config": config})
+        assert response.status_code == 200, response.text
+        runtime.sequencer.singer_bus = runtime.worker.singer_bus
+        tempo = runtime.sequencer.advance_render_block(sample_rate=48000, ksmps=64, block_start_sample=0)
+        runtime.midi_router.advance_render_block(
+            block_start_sample=0, block_end_sample=64, sample_rate=48000, tempo_bpm=tempo
+        )
+        status = runtime.midi_router.status()[0]
+        assert status.active_notes == [60], status
+
+
+def test_singer_opcode_and_prepared_draft_are_session_scoped(tmp_path, monkeypatch):
+    from backend.app.engine.singer_bus import SingerBus
+    from backend.app.services import singer_playback
+    from backend.tools.singer_playback_qualification import Signal, score
+
+    monkeypatch.setattr(singer_playback, "SingerPreparation", Signal)
+    monkeypatch.delenv("ORCHESTRON_SINGER_PLAYBACK", raising=False)
+    with _client(tmp_path) as client:
+        node = client.get("/api/opcodes/singer").json()
+        assert [(p["id"], p["signal_type"], p["default"]) for p in node["inputs"]] == [
+            ("kgain_db", "k", 0), ("kwidth", "k", 1)]
+        assert [(p["id"], p["signal_type"]) for p in node["outputs"]] == [("aleft", "a"), ("aright", "a")]
+        payload = json.loads((Path(__file__).parent / "fixtures/patches/solo_singer.patch.json").read_text())
+        created = client.post("/api/patches", json=payload)
+        assert created.status_code == 201, created.text
+        patch = created.json()
+        rack = [dict(id="source0", patch_id=patch["id"], midi_channel=1)]
+        session = client.post("/api/sessions", json={"instruments": rack})
+        assert session.status_code == 201, session.text
+        sid = session.json()["session_id"]
+        path = f"/api/sessions/{sid}"
+        assert client.post(path + "/compile").status_code == 200
+        assert client.post(path + "/start").status_code == 200
+        runtime = client.app.state.container.session_service._sessions[sid]
+        # Mock worker does not own native channels. Use the actual compiled bindings.
+        bus = SingerBus.create(runtime.compile_artifact.csd, 48000, 32, runtime.worker.lane_output)
+        assert bus is not None
+        runtime.worker.singer_bus = bus
+        url = path + "/sequencer/config"
+        draft = {"score_tracks": [score("de").model_dump(mode="json")]}
+        # Synthetic signal fixture intentionally has no service WAV metadata.
+        client.app.state.container.session_service.singer_assets = None
+        ready = client.put(url, json=draft)
+        assert ready.status_code == 200, ready.text
+        assert ready.json()["singer_playback"]["state"] == "ready"
+        playback = runtime.singer_playback
+        previous = runtime.sequencer._config
+        from backend.app.services.singer_client import RendererError
+        from backend.tests.test_singer_harmony import config as harmony_config
+
+        with monkeypatch.context() as m:
+            settings, _ = harmony_config()
+            settings["harmony"]["reference"] = dict(trackId="bass", kind="score", patternId="empty", interpretation="bass")
+            m.setattr(runtime.instruments[0], "singer", settings)
+            guide = dict(track_id="bass", midi_channel=2, pads=[dict(pad_index=0, pattern_id="empty", notes=[])])
+            failed = client.put(url, json={"score_tracks": [*draft["score_tracks"], guide]})
+            assert failed.status_code == 422
+            assert failed.json()["detail"].endswith("Choose a nonempty pattern.")
+            assert runtime.sequencer._config is previous
+
+        def reject(owner, plan):
+            raise RendererError("short_note", index=2)
+
+        track = draft["score_tracks"][0]
+        track["track_name"] = "Lead Singer"
+        track["pads"][0]["pattern_name"] = "Verse"
+        with monkeypatch.context() as m:
+            m.setattr(playback.service, "prepare", reject)
+            failed = client.put(url, json=draft)
+            assert failed.status_code == 422
+            assert "Lead Singer · Verse · den · Note too short (short_note)" in failed.json()["detail"]
+            assert runtime.sequencer._config is previous
+        draft["score_tracks"][0]["pads"][0]["notes"][1]["start_ticks"] = 0
+        assert client.put(url, json=draft).status_code == 422
+        assert runtime.sequencer._config is previous and playback.status == "failed"
+        assert client.post(path + "/stop").status_code == 200
+        assert playback.closed and not playback.pages.thread.is_alive()
+
+
+def test_singer_held_spelling_uses_existing_notes_and_reopens_offline(tmp_path, monkeypatch):
+    from backend.app.services.singer_client import SingerClient
+    from backend.app.services.singer_preparation import SingerPreparation
+    from backend.tests.test_singer_assets import LocalSignal, VOICE
+    from backend.app.models.singer import input_key
+
+    rendered = []
+
+    def fetch(self, work, *, allow_reattach):
+        plan = work.body["plan"]
+        assert work.body["inputKey"] == input_key(plan)
+        rendered.append(plan)
+        take = LocalSignal.prepare(self, "local", plan).result()
+        return take.path, take.metadata
+
+    notes = [dict(id=str(i), pitch=p, start_ticks=i * 10080, duration_ticks=10080)
+             for i, p in enumerate([70, 68, 70, 68, 70])]
+    words = [dict(id=w, text=w, syllables=[dict(id="s" + w, text=w, noteIds=ids)])
+             for w, ids in zip(["Going", "on", "a", "walk"], [["0", "1"], ["2"], ["3"], ["4"]], strict=True)]
+    pad = dict(pad_index=0, notes=notes, vocals=dict(version=1, language="en", words=words))
+    track = dict(track_id="score", instrument_id="voice", pads=[pad])
+    with _client(tmp_path) as client:
+        payload = json.loads((Path(__file__).parent / "fixtures/patches/solo_singer.patch.json").read_text())
+        patch = client.post("/api/patches", json=payload).json()
+        body = dict(track=track, tempo=120, patch=patch["id"])
+        url = "/api/singer/prepare"
+        with monkeypatch.context() as m:
+            m.setattr(SingerClient, "voices", lambda self: {"voices": [VOICE]})
+            m.setattr(SingerClient, "pronounce", lambda self, request: {
+                "syllables": [dict(word=i) for i in (0, 0, 1, 2, 3)]
+            })
+            m.setattr(SingerPreparation, "_fetch", fetch)
+            response = client.post(url, json=body)
+            assert response.status_code == 200, response.text
+            pad["vocals"]["expression"] = [dict(noteId="0", tension=[[0, 0.8]])]
+            review = client.post("/api/singer/review", json=dict(pad=pad, voice=VOICE["digest"]))
+            assert review.json() == {"choices": []}
+            assert client.post(url, json=body).json() == response.json()
+            assert len(rendered) == 1
+            assert [n["syllable"] for n in rendered[0]["notes"]] == [0, 1, 2, 3, 4]
+            assert [n["start"] for n in rendered[0]["notes"]] == [19200 + i * 12000 for i in range(5)]
+        monkeypatch.setenv("ORCHESTRON_SINGER_AUTHORING", "0")
+        takes = dict(version=1, selections=[response.json()["phrases"][0]["selection"]])
+        assert client.post(url, json=dict(body, takes=takes, saved_only=True)).json() == response.json()
+
+
+def test_singer_prepare_reports_exact_held_note_and_word(tmp_path, monkeypatch):
+    from concurrent.futures import Future
+    from backend.app.services import singer_playback
+    from backend.app.services.singer_client import RendererError
+    from backend.tests.test_singer_assets import LocalSignal
+    from backend.tools.singer_playback_qualification import score
+
+    def reject(self, owner, plan):
+        result = Future()
+        result.set_exception(RendererError("short_syllable", index=len(plan["notes"]) - 1))
+        return result
+
+    monkeypatch.setattr(singer_playback, "SingerPreparation", LocalSignal)
+    monkeypatch.setattr(LocalSignal, "prepare", reject)
+    with _client(tmp_path) as client:
+        payload = json.loads((Path(__file__).parent / "fixtures/patches/solo_singer.patch.json").read_text())
+        patch = client.post("/api/patches", json=payload).json()
+        track = score("en").model_dump(mode="json")
+        track["track_name"] = "Lead"
+        pad = track["pads"][0]
+        pad["pattern_name"] = "Chorus"
+        response = client.post("/api/singer/prepare", json=dict(track=track, tempo=120, patch=patch["id"]))
+        assert response.status_code == 422
+        assert response.json()["detail"] == dict(
+            code="Lead · Chorus · sky · Syllable too short (short_syllable)", note=pad["notes"][-1]["id"]
+        )
+
+
+@pytest.mark.parametrize("language", ["en", "de"])
+@pytest.mark.parametrize("count",[1,16])
+def test_singer_score_authoring_and_offline_selection(tmp_path, monkeypatch, language, count):
+    from backend.app.services import singer_playback
+    from backend.tests.test_singer_assets import LocalSignal, VOICE
+    from backend.tools.singer_playback_qualification import score
+
+    monkeypatch.delenv("ORCHESTRON_SINGER_SOCKET", raising=False)
+    with _client(tmp_path) as client:
+        payload = json.loads((Path(__file__).parent / "fixtures/patches/solo_singer.patch.json").read_text())
+        patch = client.post("/api/patches", json=payload).json()
+        pin = {k: VOICE[k] for k in ("digest", "bankId", "adapterRevision", "version")}
+        singer = {"version": 1, "voices": [pin],"count":count}
+        track = score(language).model_dump(mode="json")
+        rack = [dict(id=track["instrument_id"], patch_id=patch["id"], midi_channel=1, singer=singer)]
+        session = client.post("/api/sessions", json={"instruments": rack}).json()
+        assert client.get("/api/sessions/" + session["session_id"]).json()["instruments"][0]["singer"] == singer
+        body = dict(patch=patch["id"], track=track, tempo=120, singer=singer)
+        url = "/api/singer/prepare"
+        assert client.post(url, json=body).status_code == 422
+        with monkeypatch.context() as m:
+            m.setattr(singer_playback, "SingerPreparation", LocalSignal)
+            response = client.post(url, json=body)
+            assert response.status_code == 200, response.text
+            phrase = response.json()["phrases"][0]
+            assert (phrase["members"], phrase["neural"]) == (count,min(count,4))
+            selected = phrase["selection"]
+            if count == 1:
+                vocals = track["pads"][0]["vocals"]
+                vocals["takeRevision"] = 2
+                alternate = client.post(url, json=body).json()["phrases"][0]["selection"]
+                assert alternate["inputKey"] != selected["inputKey"]
+                vocals.pop("takeRevision")
+                assert client.post(url, json=body).json()["phrases"][0]["selection"] == selected
+            assert client.get("/api/singer/progress/unknown").json() == {"completed":0,"total":0}
+            assert client.post(url,json=dict(body, singer=dict(singer,count=33))).status_code==422
+        audio = "/api/singer/takes/" + selected["inputKey"] + "/" + selected["digest"]
+        assert len(client.get(audio).content) == selected["size"] + 44
+        monkeypatch.setenv("ORCHESTRON_SINGER_AUTHORING", "0")
+        monkeypatch.setenv("ORCHESTRON_SINGER_SOCKET", str(tmp_path / "renderer.sock"))
+        body["takes"] = dict(version=1, selections=[selected])
+        assert client.post(url, json=body).json() == response.json()
+        changed = dict(body, tempo=121)
+        assert client.post(url, json=dict(changed, saved_only=True)).json()["phrases"] == []
+        assert client.post(url, json=changed).status_code == 422
+        root = client.app.state.container.session_service.singer_assets.root
+        (root / f"{selected['inputKey']}-{selected['digest']}.wav").write_bytes(b"corrupt")
+        assert client.get(audio).status_code == 404
+        assert client.post(url, json=body).status_code == 422
+        assert client.post(url, json=dict(body, path="/etc/passwd")).status_code == 422
+
+
+def test_singer_discovery_preserves_private_voice_choices(tmp_path, monkeypatch):
+    from singer.protocol import PROFILE
+    from singer.ufr import VOICES, profile
+
+    catalog = [PROFILE, *(profile(digest) for digest in VOICES)]
+    with _client(tmp_path) as client:
+        monkeypatch.setattr(client.app.state.singer.client, "voices", lambda: {"voices": catalog})
+        voices = client.get("/api/singer/voices").json()["voices"]
+        assert voices == catalog
+        assert len({v["digest"] for v in voices}) == 7
+
+
+def test_wguide1_opcode_and_midi_drone(tmp_path):
+    with _client(tmp_path) as client:
+        spec = client.get("/api/opcodes/wguide1").json()
+        assert spec["category"] == "physical_modeling"
+        assert spec["documentation_url"] == "https://csound.com/docs/manual/wguide1.html"
+        assert [(port["id"], port["signal_type"], port["default"]) for port in spec["inputs"]] == [
+            ("asig", "a", None), ("xfreq", "k", 220), ("kcutoff", "k", 10000), ("kfeedback", "k", 0.8)
+        ]
+        assert [(port["id"], port["signal_type"]) for port in spec["outputs"]] == [("aout", "a")]
+        draft = {"name": "Swell", "instrument_type": "drones", "graph": {
+            "nodes": [{"id": "air", "opcode": "noise"}, {"id": "loop", "opcode": "wguide1"},
+                      {"id": "out", "opcode": "outleta", "params": {"sname": "left"}}],
+            "connections": [
+                {"from_node_id": "air", "from_port_id": "aout", "to_node_id": "loop", "to_port_id": "asig"},
+                {"from_node_id": "loop", "from_port_id": "aout", "to_node_id": "out", "to_port_id": "asignal"},
+            ],
+        }}
+        saved = client.post("/api/patches", json=draft)
+        assert saved.status_code == 201, saved.text
+        assert saved.json()["instrument_type"] == "drones"
+        assert saved.json()["always_on"] is False
+        artifact = client.post("/api/patches/compile", json={"patch": draft})
+        assert artifact.status_code == 200, artifact.text
+        assert " wguide1 a_air_aout_" in artifact.json()["orc"]
+
+
+def test_singer_harmony_recovery_and_invalid_assignment(tmp_path):
+    folder = Path(__file__).parent / "fixtures/singer"
+    config = json.loads((folder / "contract.json").read_text())["config"]
+    singer = config["instruments"][0]["singer"]
+    singer["harmony"] = json.loads((folder / "harmony.json").read_text())["harmony"]
+    # An unresolved identity stays repairable through save/recovery. Never bind by channel or name.
+    singer["harmony"].update(voiceLeading="smooth", reference=dict(
+        trackId="removed", patternId="pattern-a", kind="score", interpretation="bass",
+    ))
+    part = singer["harmony"]["parts"][1]
+    part["voiceDigest"] = singer["voices"][0]["digest"]
+    recovery = dict(version=23, sequencer=config["sequencer"], sequencerInstruments=config["instruments"])
+    with _client(tmp_path) as client:
+        saved = client.post("/api/performances", json=dict(name="Harmony", config=config))
+        assert saved.status_code == 201, saved.text
+        path = "/api/performances/" + saved.json()["id"]
+        assert client.put("/api/app-state", json={"state": recovery}).status_code == 200
+        before = client.get(path).json()["config"]
+        assert before["instruments"][0]["singer"] == singer
+        ref = singer["harmony"]["reference"]
+        ref["padIndex"] = 0
+        assert client.put(path, json={"config": config}).status_code == 422
+        del ref["padIndex"]
+        part["voiceDigest"] = "f" * 64
+        assert client.put(path, json={"config": config}).status_code == 422
+        assert client.put("/api/app-state", json={"state": recovery}).status_code == 422
+        assert client.get(path).json()["config"] == before
+
+
+def test_singer_preview_without_renderer_and_recovery_gate(tmp_path):
+    from backend.tests.test_singer_harmony import config
+    from backend.tests.test_singer_layers import held
+
+    folder = Path(__file__).parent / "fixtures/singer"
+    song = json.loads((folder / "contract.json").read_text())["config"]
+    singer, _ = config(3)
+    track = held()
+    body = dict(track=track.model_dump(mode="json"), singer=singer, tempo=120, revision=7, transpose=[0, 2])
+    path = "/api/singer/harmony/preview"
+    with _client(tmp_path) as client:
+        response = client.post(path, json=body)
+        assert response.status_code == 200, response.text
+        result = response.json()
+        assert result["revision"] == 7 and not result["provisional"]
+        spans = [s for s in result["spans"] if s["partId"] == "part-1"]
+        assert [s["pitch"] for s in spans] == [64, 65, 67, 69]
+        assert [s["soundingPitch"] for s in spans] == [66, 67, 69, 71]
+        assert [s["end"] for s in spans] == [[1, 4], [1, 2], [3, 4], [1, 1]]
+        assert result["lineupId"] == "lead" and result["transpose"] == [0, 2]
+        assert len(result["spans"]) == 7 and spans[1]["locked"]
+        lyrics = body["track"]["pads"][0]["vocals"]
+        third = lyrics["harmonyEdits"]["edits"][0]["segments"][2]
+        third["generatedPitch"] = 63
+        assert client.post(path, json=body).status_code == 422  # Cannot be manual and generated.
+        del third["pitch"]
+        preview = client.post(path, json=body).json()
+        kept = [s for s in preview["spans"] if s["partId"] == "part-1"][2]
+        assert (kept["pitch"], kept["soundingPitch"], kept["manual"], kept["locked"]) == (63, 65, False, False)
+        lyrics["words"] = []
+        assert client.post(path, json=body).json()["provisional"]
+        pad = song["sequencer"]["scoreTracks"][0]["pads"][0]
+        edits = pad["vocals"]["harmonyEdits"] = lyrics["harmonyEdits"]
+        for edit in edits["edits"]:
+            edit["noteId"] = pad["notes"][0]["id"]
+        doc = dict(version=23, sequencer=song["sequencer"], sequencerInstruments=song["instruments"])
+        assert client.put("/api/app-state", json={"state": doc}).status_code == 422
+        doc["version"] = 24
+        response = client.put("/api/app-state", json={"state": doc})
+        assert response.status_code == 200, response.text
+        assert client.post("/api/performances", json=dict(name="Old", config=song)).status_code == 422
+        song["version"] = 42
+        response = client.post("/api/performances", json=dict(name="Edited", config=song))
+        assert response.status_code == 201, response.text
+        assert response.json()["config"]["sequencer"]["scoreTracks"][0]["pads"][0] == pad
+        edits["version"] = 2
+        assert client.put("/api/app-state", json={"state": doc}).status_code == 422
+        members = json.loads((folder / "members.json").read_text())
+        edits["edits"].extend(dict(e, noteId=pad["notes"][0]["id"]) for e in members)
+        doc["version"] = 25
+        assert client.put("/api/app-state", json={"state": doc}).status_code == 200
+        assert client.post("/api/performances", json=dict(name="Too old", config=song)).status_code == 422
+        song["version"] = 43
+        assert client.post("/api/performances", json=dict(name="Members", config=song)).status_code == 201
+        from backend.tests.test_singer_layers import member_track
+        choir, _ = config(12, dedicated=[0, 1, 2])
+        choir["mode"] = "doubled"
+        body.update(track=member_track().model_dump(mode="json"), singer=choir)
+        result = client.post(path, json=body).json()
+        assert result["passes"] == [5]
+        line = [s for s in result["spans"] if s.get("memberId") == "part-1-3"]
+        assert [s["pitch"] for s in line] == [64, 71, 67]
+        assert [s["end"] for s in line] == [[1, 3], [2, 3], [1, 1]]
+        assert [s["soundingPitch"] for s in line] == [66, 73, 69]
+
+
+def test_singer_part_expression_format_and_recovery(tmp_path):
+    folder = Path(__file__).parent / "fixtures/singer"
+    song = json.loads((folder / "contract.json").read_text())["config"]
+    pad = song["sequencer"]["scoreTracks"][0]["pads"][0]
+    data = json.loads((folder / "expression.json").read_text().replace('"a"', json.dumps(pad["notes"][0]["id"])))
+    pad["vocals"]["expressionOverrides"] = data
+    song["version"] = 43
+    doc = dict(version=25, sequencer=song["sequencer"], sequencerInstruments=song["instruments"])
+    with _client(tmp_path) as client:
+        assert client.put("/api/app-state", json={"state": doc}).status_code == 422
+        assert client.post("/api/performances", json=dict(name="Old", config=song)).status_code == 422
+        song["version"], doc["version"] = 44, 26
+        assert client.put("/api/app-state", json={"state": doc}).status_code == 200
+        response = client.post("/api/performances", json=dict(name="Layers", config=song))
+        assert response.status_code == 201, response.text
+        assert response.json()["config"]["sequencer"]["scoreTracks"][0]["pads"][0] == pad
+        data["version"] = 2
+        assert client.put("/api/app-state", json={"state": doc}).status_code == 422

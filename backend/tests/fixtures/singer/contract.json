@@ -1,0 +1,398 @@
+{
+  "formats": {
+    "performance": 41,
+    "recovery": 23,
+    "clip": 13
+  },
+  "canonicalInput": {
+    "tempo": 120,
+    "words": [
+      "Über"
+    ],
+    "pitches": [
+      60,
+      61
+    ],
+    "revision": 1
+  },
+  "config": {
+    "version": 41,
+    "instruments": [
+      {
+        "id": "lead",
+        "patchId": "piano",
+        "midiChannel": 1,
+        "singer": {
+          "version": 1,
+          "voices": [
+            {
+              "bankId": "fixture",
+              "version": "1",
+              "digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "adapterRevision": "1"
+            }
+          ],
+          "count": 4,
+          "mode": "hybrid",
+          "seed": 42,
+          "timingSpreadMs": 12,
+          "pitchSpreadCents": 6,
+          "levelSpreadDb": 1
+        }
+      }
+    ],
+    "singerTakes": {
+      "version": 1,
+      "selections": [
+        {
+          "inputKey": "eed294345349829bb73b5dd654ade3f88c3d85f429751b936cb91c203d10e0f8",
+          "digest": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "recipe": {
+            "version": 1,
+            "build": "fixture-1",
+            "profiles": [
+              "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+            ]
+          },
+          "anchor": 4800,
+          "frames": 48000,
+          "format": "f32le-stereo-48000",
+          "size": 384000,
+          "credit": "Synthetic fixture"
+        }
+      ]
+    },
+    "sequencer": {
+      "scoreTracks": [
+        {
+          "id": "score",
+          "midiChannel": 1,
+          "pads": [
+            {
+              "lengthBeats": 4,
+              "notes": [
+                {
+                  "id": "n0",
+                  "pitch": 60,
+                  "velocity": 100,
+                  "startTicks": 0,
+                  "durationTicks": 20160
+                },
+                {
+                  "id": "n1",
+                  "pitch": 61,
+                  "velocity": 100,
+                  "startTicks": 20160,
+                  "durationTicks": 20160
+                },
+                {
+                  "id": "n2",
+                  "pitch": 62,
+                  "velocity": 100,
+                  "startTicks": 40320,
+                  "durationTicks": 20160
+                }
+              ],
+              "vocals": {
+                "version": 1,
+                "language": "de",
+                "words": [
+                  {
+                    "id": "w",
+                    "text": "dich",
+                    "separator": "\n",
+                    "syllables": [
+                      {
+                        "id": "s",
+                        "text": "dich",
+                        "noteIds": [
+                          "n0",
+                          "n1"
+                        ],
+                        "overrides": [
+                          {
+                            "alphabet": "de-marzipan-v1",
+                            "phones": [
+                              "d",
+                              "i",
+                              "ch"
+                            ],
+                            "weights": [
+                              1,
+                              2,
+                              1
+                            ],
+                            "onsetMs": -25
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ],
+                "expression": [
+                  {
+                    "noteId": "n1",
+                    "pitchCents": [
+                      [
+                        0,
+                        -35
+                      ],
+                      [
+                        1500,
+                        0
+                      ],
+                      [
+                        10000,
+                        0
+                      ]
+                    ],
+                    "vibrato": {
+                      "delay": 4000,
+                      "rateHz": 5.5,
+                      "depthCents": 18
+                    }
+                  }
+                ],
+                "silentNoteIds": [
+                  "n2"
+                ],
+                "takeRevision": 0
+              }
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "invalid": [
+    [
+      "language",
+      "fr",
+      "invalid_singer"
+    ],
+    [
+      "version",
+      2,
+      "unsupported_singer_version"
+    ],
+    [
+      "silentNoteIds",
+      [
+        "n0"
+      ],
+      "duplicate_singer_id"
+    ],
+    [
+      "silentNoteIds",
+      [
+        "gone"
+      ],
+      "dangling_singer_note"
+    ],
+    [
+      "expression",
+      [
+        {
+          "noteId": "n1",
+          "pitchCents": [
+            [
+              1,
+              1
+            ],
+            [
+              1,
+              0
+            ]
+          ]
+        }
+      ],
+      "invalid_singer"
+    ],
+    [
+      "pcm",
+      [],
+      "invalid_singer"
+    ]
+  ],
+  "defaults": {
+    "language": "en",
+    "count": 1,
+    "mode": "solo",
+    "ensembleMode": "hybrid",
+    "seed": 0,
+    "timingSpreadMs": 12,
+    "pitchSpreadCents": 6,
+    "levelSpreadDb": 1,
+    "takeRevision": 0,
+    "expression": [],
+    "silentNoteIds": [],
+    "compatibilityChoices": []
+  },
+  "limits": {
+    "words": 10000,
+    "syllables": 10000,
+    "textBytes": 65536,
+    "phones": 32,
+    "overrides": 8,
+    "curvePoints": 64,
+    "totalPoints": 100000,
+    "voices": 4,
+    "singers": 32,
+    "takes": 4096,
+    "frames": 1048576
+  },
+  "compatibility": {
+    "historyOnly": { "performance": 41, "recovery": 23 },
+    "legacyWithoutSinger": "preserve existing feature selection",
+    "missingBank": "preserve references",
+    "unknownPayloadVersion": "unsupported_singer_version",
+    "olderDocument": "singer_format",
+    "olderVocalClip": "singer_clip_version",
+    "invalidHistoryTransition": "singer_history",
+    "crossLanguagePaste": "singer_language_mismatch",
+    "aggregateLimit": "singer_limit"
+  },
+  "capabilities": [
+    "unresolved",
+    "dormant",
+    "disabled",
+    "broken",
+    "unavailable",
+    "ready"
+  ],
+  "canonicalEncoding": "SHA-256 of singer-v1 + NUL + compact sorted UTF-8 JSON with NFC values and integral floats folded",
+  "clip": {
+    "version": 13,
+    "revision": 1,
+    "end": 80640,
+    "lanes": [
+      {
+        "id": "score",
+        "instrumentId": "lead",
+        "source": "score",
+        "cycleTicks": null,
+        "definitions": [
+          {
+            "id": "verse",
+            "kind": "pattern",
+            "source": "score",
+            "revision": 1,
+            "name": "Verse",
+            "payload": {
+              "lengthBeats": 4,
+              "notes": [
+                {
+                  "id": "n0",
+                  "pitch": 60,
+                  "velocity": 100,
+                  "startTicks": 0,
+                  "durationTicks": 20160
+                },
+                {
+                  "id": "n1",
+                  "pitch": 61,
+                  "velocity": 100,
+                  "startTicks": 20160,
+                  "durationTicks": 20160
+                },
+                {
+                  "id": "n2",
+                  "pitch": 62,
+                  "velocity": 100,
+                  "startTicks": 40320,
+                  "durationTicks": 20160
+                }
+              ],
+              "vocals": {
+                "version": 1,
+                "language": "de",
+                "words": [
+                  {
+                    "id": "w",
+                    "text": "dich",
+                    "separator": "\n",
+                    "syllables": [
+                      {
+                        "id": "s",
+                        "text": "dich",
+                        "noteIds": [
+                          "n0",
+                          "n1"
+                        ],
+                        "overrides": [
+                          {
+                            "alphabet": "de-marzipan-v1",
+                            "phones": [
+                              "d",
+                              "i",
+                              "ch"
+                            ],
+                            "weights": [
+                              1,
+                              2,
+                              1
+                            ],
+                            "onsetMs": -25
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ],
+                "expression": [
+                  {
+                    "noteId": "n1",
+                    "pitchCents": [
+                      [
+                        0,
+                        -35
+                      ],
+                      [
+                        1500,
+                        0
+                      ],
+                      [
+                        10000,
+                        0
+                      ]
+                    ],
+                    "vibrato": {
+                      "delay": 4000,
+                      "rateHz": 5.5,
+                      "depthCents": 18
+                    }
+                  }
+                ],
+                "silentNoteIds": [
+                  "n2"
+                ],
+                "takeRevision": 0
+              },
+              "scaleRoot": "C",
+              "scaleType": "minor",
+              "mode": "aeolian",
+              "steps": [],
+              "stepCount": 16
+            }
+          }
+        ],
+        "clips": [
+          {
+            "id": "clip",
+            "name": "Clip",
+            "start": 0,
+            "length": 80640,
+            "offset": 0,
+            "mode": "once",
+            "children": [
+              {
+                "id": "child",
+                "definitionId": "verse"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}

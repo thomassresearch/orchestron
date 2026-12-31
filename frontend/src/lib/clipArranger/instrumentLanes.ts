@@ -17,6 +17,28 @@ export function arpTarget(lane: ClipLane | undefined, arp: ArpeggiatorState, bin
   return matches.length === 1 ? matches[0] : undefined;
 }
 
+/** An explicit orphan or ARP input never inherits a channel's Singer. */
+export function scoreBinding(id: string, state: SequencerState, bindings: SequencerInstrumentBinding[]) {
+  const lane = state.clipArrangement?.lanes.find(l => l.id === id);
+  if (lane) return lane.source === "score" && !isDetached(lane) ? laneInstrument(lane,state,bindings) : undefined;
+  const channel = state.scoreTracks.find(t => t.id === id)?.midiChannel;
+  if (!channel || state.arpeggiators.some(a => a.inputChannel === channel)) return;
+  const matches = bindings.filter(b => b.midiChannel === channel);
+  return matches.length === 1 ? matches[0] : undefined;
+}
+
+export function singerCapability(id: string, state: SequencerState, bindings: SequencerInstrumentBinding[],
+  patches: Pick<import("../../types").PatchListItem,"id"|"is_template"|"always_on"|"has_singer">[],
+  options: { enabled: boolean; broken?: boolean; available?: boolean }) {
+  const binding = scoreBinding(id,state,bindings);
+  if (!binding) return "unresolved";
+  const patch = patches.find(p => p.id === binding.patchId);
+  if (!patch || patch.is_template || patch.always_on || options.broken) return "broken";
+  if (!patch.has_singer) return "dormant";
+  if (!options.enabled) return "disabled";
+  return options.available ? "ready" : "unavailable";
+}
+
 export function chordOwner(lane: ClipLane, state: SequencerState) {
   if (lane.instrumentId || (lane.source !== "sequencer" && lane.source !== "score")) return;
   if (lane.arpeggiatorId) return lane.arpeggiatorId;

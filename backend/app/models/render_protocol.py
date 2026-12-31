@@ -82,7 +82,8 @@ class SampleDelivery(Contract):
 
 
 # One attack and one forced cut per global slot can fall in the same block.
-SampleDeliveries = Annotated[tuple[SampleDelivery, ...], Field(max_length=2 * MAX_SAMPLE_VOICES)]
+MAX_SINGER_LANES = 8
+SampleDeliveries = Annotated[tuple[SampleDelivery, ...], Field(max_length=2 * (MAX_SAMPLE_VOICES + MAX_SINGER_LANES))]
 
 
 class ControlWrite(Contract):

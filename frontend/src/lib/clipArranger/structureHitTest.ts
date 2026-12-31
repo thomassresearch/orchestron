@@ -51,8 +51,8 @@ export function structureContentAt(layout: StructureDropLayout, x: number, y: nu
 }
 
 /** x is in lane ticks; y is relative to the root content row in pixels. */
-export function structureInsertionAt(layout: StructureDropLayout, x: number, y: number): ContainerTarget | null {
-  if (x < layout.start || x >= layout.end || y < 0 || y > 90) return null;
+export function structureInsertionAt(layout: StructureDropLayout, x: number, y: number, lyricHeight = 0): ContainerTarget | null {
+  if (x < layout.start || x >= layout.end || y < 0 || y > 90 + lyricHeight) return null;
   const visit = (items: HitItem[], path: string[], offset: number, row: number): ContainerTarget => {
     for (let index = 0; index < items.length; index++) {
       const item = items[index];

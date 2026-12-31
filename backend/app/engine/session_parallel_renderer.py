@@ -9,6 +9,7 @@ from __future__ import annotations
 import threading
 import time
 
+from backend.app.engine import singer_bus
 from backend.app.engine.csound_worker import CsoundWorker
 from backend.app.engine.parallel_csound_renderer import (
     BlockInputs, MAX_REQUEST_FRAMES, PartitionCancelled, PartitionRenderCoordinator, PartitionRuntimeError,
@@ -87,10 +88,11 @@ class ParallelCsoundRenderer(CsoundWorker):
         try:
             limit = self.options.admission.planning_limit(self, self.options.policy.max_workers)
         except RenderAdmissionError as exc:
+            # Another session can replace admission.last_capacity as soon as the lock is released.
+            self._capacity = exc.capacity
             self._fallback_reason = str(exc)
             return
-        finally:
-            self._capacity = self.options.admission.last_capacity
+        self._capacity = self.options.admission.last_capacity
         dependency = compiler.analyze_realtime_graph(targets, graph, engine_config=engine_config)
         costs = self.options.costs(dependency) if self.options.costs is not None else None
         # Keep the startup planner's established process budget. Additional
@@ -166,12 +168,12 @@ class ParallelCsoundRenderer(CsoundWorker):
             sample_bytes += sum(size for key, size in allocations.items() if key.startswith("sample-table:"))
         if sample_bytes > MAX_SAMPLE_TABLE_BYTES:
             raise RenderAdmissionError("sample_table_capacity_exceeded")
+        if any(r.resource.startswith("singer:") for r in plan.graph.resources):
+            # One session pool shared across all source owners and in-flight revisions.
+            private += singer_bus.RESIDENT_BYTES
         memory = private + layout.size + MAX_REQUEST_FRAMES * 2 * 4
-        try:
-            lease = self.options.admission.acquire(self, workers=workers + voice_helpers, memory_bytes=memory, shared_bytes=layout.size,
-                minimum_cpus=self._qualification.effective_cpus if self._qualification else 0.)
-        finally:
-            self._capacity = self.options.admission.last_capacity
+        lease = self.options.admission.acquire(self, workers=workers + voice_helpers, memory_bytes=memory, shared_bytes=layout.size,
+            minimum_cpus=self._qualification.effective_cpus if self._qualification else 0.)
         self._capacity = lease.capacity
 
     def _release_if_reaped(self):
@@ -203,6 +205,7 @@ class ParallelCsoundRenderer(CsoundWorker):
             "published_sample": self._coordinator.published_sample if self._parallel else self.render_sample_cursor,
             "effective_cpus": self._capacity.effective_cpus if self._capacity else None,
             "capacity_known": self._capacity.known if self._capacity else None,
+            "capacity_error": self._capacity.error if self._fallback_reason == "capacity_unknown" and self._capacity else None,
             "render_requests": self._render_requests,
             "slow_requests": self._slow_requests,
             "max_render_audio_ratio": self._max_render_audio_ratio,
@@ -277,12 +280,15 @@ class ParallelCsoundRenderer(CsoundWorker):
                     if self.options.policy.mode != "auto":
                         raise
                     if isinstance(exc, RenderAdmissionError):
+                        if exc.capacity is not None:
+                            self._capacity = exc.capacity
                         self._fallback_reason = str(exc)
                     else:
                         self._fallback_reason = f"parallel_start_failed: {str(exc)[:512]}"
                         self._quarantined = True
                 else:
                     _, plan = candidate
+                    self._fallback_reason = None
                     self._active_voice_helpers = helpers
                     with self._lock:
                         self._runtime_sr = plan.graph.engine.sample_rate
@@ -291,6 +297,11 @@ class ParallelCsoundRenderer(CsoundWorker):
                         self._render_sample_cursor = 0
                         self._midi_scheduler.reset()
                         self._midi_scheduler.set_engine_sample_rate(self._runtime_sr)
+                        self.singer_bus = singer_bus.SingerBus.create(
+                            csd, self._runtime_sr, self._runtime_ksmps, self.lane_output,
+                            coordination_blocks(self._runtime_ksmps, self.options.policy.coordination_frames))
+                        if self.singer_bus is not None:
+                            self._coordinator.singer_bus = self.singer_bus
                         self._midi_scheduler.sample_channels = frozenset(bindings)
                         self._sample_voices = SampleVoices(bindings, self._runtime_sr, self._runtime_ksmps) if bindings else None
                         self._host_midi_enabled = True
@@ -387,11 +398,16 @@ class ParallelCsoundRenderer(CsoundWorker):
             def prepare(index, sample):
                 self._check_start(generation)
                 self._apply_boundary_actions()
+                if self.singer_bus is not None:
+                    self.singer_bus.begin()
                 if before_block is not None:
                     before_block(index, sample) if arity >= 2 else before_block(index)
                 events = self._midi_scheduler.drain_block(block_start_sample=sample,
                                                         block_end_sample=sample + self.runtime_ksmps)
                 commands = []
+                if self.singer_bus is not None:
+                    self.singer_bus.finish()
+                    commands.extend(self.singer_bus.commands)
                 if self._sample_voices is not None:
                     self._sample_voices.expire(sample)
                     if events:

@@ -1,4 +1,4 @@
-import { confirmDelete } from "../../lib/confirmDelete";
+import { confirmTrackDelete } from "../../lib/confirmTrackDelete";
 import { PatternEditor } from "./PatternEditor";
 import { useSongPlaybackState } from "../../hooks/useSongPlaybackState";
 import { useContext, useMemo } from "react";
@@ -61,7 +61,8 @@ export function LiveLauncher({ sequencer, language, engineRunning, actions, add,
   const authored = useAppStore(s => s.sequencer);
   const song = useSongPlaybackState();
   const names = useMemo(() => new Map(authored.clipArrangement?.lanes.map(lane =>
-    [lane.id, livePatternNames(lane)])), [authored.clipArrangement]);
+    [lane.id, livePatternNames(lane, song.clipArrangement?.lanes.find(l => l.id === lane.id))])),
+    [authored.clipArrangement, song.clipArrangement]);
   const runtime = useAppStore(s => s.sequencerRuntime);
   const auditions = useAppStore(s => s.performanceAuditions);
   const draft = useAppStore(s => s.clipAuditionDraft);
@@ -269,7 +270,7 @@ export function LiveLauncher({ sequencer, language, engineRunning, actions, add,
         {!selectedLane && <div className="arranger-remove-actions">
           <button type="button" className={clipButtonClass("remove")} disabled={!canRemove && selected.kind !== "score" || engineRunning && selected.kind === "arpeggiator"}
             onClick={() => {
-              confirmDelete(c("remove"), selected.track.name, () => removeDevice[selected.kind](selected.track.id));
+              confirmTrackDelete(selected.track.id, c("remove"), selected.track.name, () => removeDevice[selected.kind](selected.track.id));
             }}>{c("remove")}</button>
         </div>}
       </WorkspacePanel>

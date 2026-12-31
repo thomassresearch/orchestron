@@ -1,3 +1,5 @@
+import { confirmTrackDelete } from "../lib/confirmTrackDelete";
+import { SingerRack, SingerWait } from "./sequencer/SingerRack";
 import { hasPerformanceChanges } from "../store/performanceChanges";
 import { confirmDelete } from "../lib/confirmDelete";
 import { ProjectFolders } from "./sequencer/ProjectFolders";
@@ -829,6 +831,7 @@ export function SequencerPage(props: SequencerPageProps) {
     ...props.data.instrumentBindings.map(binding => `binding:${binding.id}` as const),
     ...routes.map(route => `route:${route.id}` as const)];
   return <PerformanceEditorProvider key={generation} owners={owners} retainedStore={props.editorStore}>
+    <SingerWait language={props.data.guiLanguage} />
     {props.performWorkspace ? <PerformWorkspace language={props.data.guiLanguage}>{(view, navigate) =>
       <WorkspacePage view={view} navigate={navigate} {...props} />
     }</PerformWorkspace> : <OpenArrangerContext.Provider value={() => props.onPanelCollapsedChange("arranger", false)}>
@@ -1481,7 +1484,10 @@ function RackBody({ context, showProject, selectable = false }: { context: Retur
             {ui.remove}
           </button>
         </div>
-        <PerformanceControllerRack binding={binding} patch={selectedPatch} language={guiLanguage} running={instrumentsRunning} />
+        {selectedPatch?.has_singer ? <div className="flex min-w-0 flex-wrap items-start gap-x-4">
+          <SingerRack key={binding.id} binding={binding} language={guiLanguage} running={instrumentsRunning} />
+          <PerformanceControllerRack binding={binding} patch={selectedPatch} language={guiLanguage} running={instrumentsRunning} />
+        </div> : <PerformanceControllerRack binding={binding} patch={selectedPatch} language={guiLanguage} running={instrumentsRunning} />}
         {(selectedPatch?.has_sample_player || binding.sampleMap?.entries.length) ?
           <SamplePlayerRack key={binding.patchId} binding={binding} label={`${ui.patch(index + 1)} · ${name} · ${ui.channel} ${binding.midiChannel}`}
             capable={!!selectedPatch?.has_sample_player && !isAlwaysOn} language={guiLanguage} running={instrumentsRunning} /> : null}
@@ -1783,7 +1789,7 @@ function MelodicSequencersBody({ context }: { context: ReturnType<typeof useSequ
               </button>
               <button
                 type="button"
-                onClick={() => confirmDelete(ui.remove, track.name, () => onRemoveSequencerTrack(track.id))}
+                onClick={() => confirmTrackDelete(track.id, ui.remove, track.name, () => onRemoveSequencerTrack(track.id))}
                 disabled={!canRemovePerformDevice}
                 className="ml-auto rounded-md border border-rose-500/60 bg-rose-500/15 px-2 py-1 text-[10px] font-semibold uppercase tracking-[0.14em] text-rose-200 transition hover:bg-rose-500/25 disabled:cursor-not-allowed disabled:opacity-50"
               >

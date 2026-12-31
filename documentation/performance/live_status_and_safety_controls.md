@@ -24,7 +24,15 @@ The status bar stays visible in Arrange, Live and Mix. It shows the instrument e
 
 **Engine stats** in the status bar shows the renderer and its CPU readings. **Parallel playback** starts enabled. To use a single renderer, stop the instruments, clear the checkbox and start them again.
 
-Parallel playback can spread instruments and voices across several CPUs. A sustained chord may bring an extra CPU into use. Shared effects can limit the benefit. **Single fallback** means Orchestron chose a single renderer for this performance or computer.
+Parallel playback can spread instruments and voices across several CPUs. A sustained chord may bring an extra CPU into use. Shared effects can limit the benefit.
+
+If you see **Single fallback**, Orchestron is using one renderer. Hover over the label or press Tab until it has focus to see the reason and the engine’s diagnostic code. Press Escape to close the tooltip.
+
+With `capacity_unknown`, the server could not determine the available resources. Look below the code for the detection error. For example, a missing file or a permissions error can prevent the server from reading the CPU limit, even when the computer has many cores. If you report the problem, include the error and file path.
+
+With `insufficient_cpu_capacity`, the server checked the available CPU capacity and found too little left for parallel playback.
+
+![Single fallback tooltip showing capacity_unknown and the path of a missing cpu.max file](../../screenshots/perform-single-fallback.png)
 
 You can use parallel playback with `STKSaxofony` and SoundFont instruments. Connect the `ifilhandle` output of `sfload` directly to the matching `sfinstr3` input. A typed handle number or an expression that changes it causes single fallback. A bank used on several workers needs memory on each one.
 

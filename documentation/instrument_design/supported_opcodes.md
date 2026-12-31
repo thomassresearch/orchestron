@@ -2,7 +2,7 @@
 
 **Navigation:** [Up](instrument_design.md) | [Previous](instrument_import_export.md) | [Next](../performance/performance.md)
 
-The [Opcode Catalog](opcode_catalog_and_documentation.md) contains **217** building blocks. Find a name in its category below. Linked names open a guide or example.
+The [Opcode Catalog](opcode_catalog_and_documentation.md) contains **229** building blocks. Find a name in its category below. Linked names open a guide or example.
 
 <a id="how-to-use-this-appendix"></a>
 
@@ -23,20 +23,20 @@ The [Opcode Catalog](opcode_catalog_and_documentation.md) contains **217** build
 | analysis | 2 |
 | constants | 5 |
 | control_flow | 2 |
-| delay | 13 |
+| delay | 14 |
 | distortion | 5 |
 | dynamics | 3 |
 | envelope | 13 |
 | filter | 27 |
 | fm | 19 |
-| math | 9 |
-| midi | 10 |
+| math | 14 |
+| midi | 15 |
 | mixer | 4 |
 | modulation | 15 |
 | noise | 4 |
-| oscillator | 23 |
+| oscillator | 24 |
 | output | 1 |
-| physical_modeling | 31 |
+| physical_modeling | 32 |
 | reverb | 4 |
 | routing | 4 |
 | soundfont | 3 |
@@ -97,9 +97,9 @@ These nodes generate structured Csound conditionals; they are not ordinary opcod
 | --- | --- | --- | --- | --- |
 | clip | Csound | 4 (a, i, i, i) | 1 (a) | Signal clipper with selectable transfer curves. |
 | distort1 | Csound | 6 (a, k, k, k, k, i) | 1 (a) | Waveshaping distortion with configurable transfer curve. |
-| fold | Csound | 2 (a, k) | 1 (a) | Artificial foldover effect for audio signals. |
+| [fold](../supplied/bit_crusher.md) | Csound | 2 (a, k) | 1 (a) | Hold samples to reduce the effective sample rate. |
 | powershape | Csound | 3 (a, k, i) | 1 (a) | Power-law waveshaper for controllable nonlinear distortion. |
-| mirror | Csound | 3 (a, k, k) | 1 (a) | Reflect an audio signal between lower and upper thresholds. |
+| [mirror](../supplied/foldover.md) | Csound | 3 (a, k, k) | 1 (a) | Reflect an audio signal between lower and upper thresholds. |
 
 ### dynamics
 
@@ -141,7 +141,7 @@ These nodes generate structured Csound conditionals; they are not ordinary opcod
 | diode_ladder | Csound | 6 (a, k, k, i, i, i) | 1 (a) | Diode ladder low-pass filter model. |
 | exciter | Csound | 5 (a, k, k, k, k) | 1 (a) | Harmonic exciter that adds controlled upper partials. |
 | fofilter | Csound | 5 (a, k, k, k, i) | 1 (a) | Formant filter. |
-| mode | Csound | 4 (a, k, k, i) | 1 (a) | Mass-spring-damper resonator for acoustic body modes. |
+| [mode](physical_modeling.md#shape-a-drum-stroke) | Csound | 4 (a, k, k, i) | 1 (a) | Mass-spring-damper resonator for acoustic body modes. |
 | moogladder | Csound | 3 (a, k, k) | 1 (a) | Moog ladder low-pass filter. |
 | moogladder2 | Csound | 3 (a, k, k) | 1 (a) | Nonlinear Moog-style ladder filter with audio-rate modulation support. |
 | moogvcf | Csound | 5 (a, k, k, i, i) | 1 (a) | Moog ladder voltage-controlled filter emulation. |
@@ -188,6 +188,11 @@ These nodes generate structured Csound conditionals; they are not ordinary opcod
 | Opcode | Origin | Inputs | Outputs | Short Description |
 | --- | --- | --- | --- | --- |
 | a_mul | Orchestron | 2 (a, a) | 1 (a) | Multiply two audio signals. |
+| [cpspch](csound_opcodes.md#pitch-and-tuning) | Csound | 1 (k) | 1 (k) | Convert octave.pitch-class notation to Hz at control rate. |
+| [cpspch_i](csound_opcodes.md#pitch-and-tuning) | Csound | 1 (i) | 1 (i) | Convert octave.pitch-class notation to Hz at initialization. |
+| [cpstun](csound_opcodes.md#pitch-and-tuning) | Csound | 3 (k, k, k) | 1 (k) | Look up a scale degree whenever the trigger is nonzero. |
+| [cpstuni](csound_opcodes.md#pitch-and-tuning) | Csound | 2 (i, i) | 1 (i) | Look up a scale degree in a tuning table at initialization. |
+| [cpsxpch](csound_opcodes.md#pitch-and-tuning) | Csound | 4 (i, i, i, i) | 1 (i) | Convert a pitch class to Hz using equal divisions of a chosen interval. |
 | k_mul | Orchestron | 2 (k, k) | 1 (k) | Multiply two control signals. |
 | [max](timing_and_comparisons.md) | Csound | 4 (k, k, k, k) | 1 (k) | Return the largest of two to four control-rate values. |
 | [max_a](timing_and_comparisons.md) | Csound | 4 (a, a, a, a) | 1 (a) | Uses `max`. Return the largest of two to four audio-rate values. |
@@ -207,6 +212,11 @@ These nodes generate structured Csound conditionals; they are not ordinary opcod
 | ampmidicurve | Csound | 3 (k, k, k) | 1 (k) | Map MIDI velocity to gain using dynamic range and curve exponent. |
 | ampmidid | Csound | 2 (k, i) | 1 (k) | Map MIDI velocity to amplitude using a decibel range. |
 | cpsmidi | Csound | - | 1 (i) | Read active MIDI note pitch as cycles-per-second. |
+| [cpsmidib](csound_opcodes.md#pitch-and-tuning) | Csound | 1 (i) | 1 (k) | Read the incoming MIDI note with pitch bend at control rate. |
+| [cpsmidib_i](csound_opcodes.md#pitch-and-tuning) | Csound | 1 (i) | 1 (i) | Read the incoming MIDI note with pitch bend at initialization. |
+| [cpsmidinn](csound_opcodes.md#pitch-and-tuning) | Csound | 1 (k) | 1 (k) | Convert a MIDI note number to Hz at control rate. |
+| [cpsmidinn_i](csound_opcodes.md#pitch-and-tuning) | Csound | 1 (i) | 1 (i) | Convert a MIDI note number to Hz at initialization. |
+| [cpstmid](csound_opcodes.md#pitch-and-tuning) | Csound | 1 (i) | 1 (i) | Tune the incoming MIDI note with a custom scale table. |
 | [midi_legato](midi_legato.md) | Orchestron | - | 2 (k, k) | Opt-in monophonic phrases, immediate pitch and smoothed velocity. |
 | midi_note | Orchestron | 1 (i) | 2 (k, k) | Combines `cpsmidi` and `ampmidi` for pitch and velocity. |
 | midictrl | Csound | 3 (i, i, i) | 1 (k) | Read a MIDI controller value with optional scaling. |
@@ -276,6 +286,7 @@ These nodes generate structured Csound conditionals; they are not ordinary opcod
 | voice | Csound | 8 (k, k, k, k, k, k, i, i) | 1 (a) | Formant-based vocal source synthesizer. |
 | vosim | Csound | 8 (k, k, k, k, k, k, i, i) | 1 (a) | Vocal formant synthesis using overlapping sinusoidal bursts. |
 | phasor | Csound | 2 (k, i) | 1 (a) | Audio-rate normalized phase ramp; accepts audio-rate frequency. |
+| [singer](singer_node.md) | Orchestron | 2 (k, k) | 2 (a, a) | Plays prepared solo or choir Score phrases through a stereo patch. |
 | [sample_player](sample_player_node.md) | Orchestron | - | 2 (a, a) | Plays the WAV, MP3 or M4A assigned to the exact note on this rack instance. |
 
 ### output
@@ -318,6 +329,7 @@ These nodes generate structured Csound conditionals; they are not ordinary opcod
 | wgflute | Csound | 10 (k, k, k, i, i, k, k, k, i, i) | 1 (a) | Waveguide flute model. |
 | [waveguide_string](waveguide_string.md#excite-a-string) | Orchestron | 10 (a, i, i, i, i, i, i, i, i, k) | 2 (a, a) | Virtual string model with separate string and bridge outputs. |
 | wgpluck2 | Csound | 5 (i, k, i, k, k) | 1 (a) | Waveguide plucked string model with pick and reflection controls. |
+| [wguide1](physical_modeling.md#tune-a-delay-loop) | Csound | 4 (a, k, k, k) | 1 (a) | Tune a single delay loop with low-pass damping and feedback. |
 | wguide2 | Csound | 4 (a, k, k, k) | 1 (a) | Two-point waveguide resonator. |
 
 ### reverb

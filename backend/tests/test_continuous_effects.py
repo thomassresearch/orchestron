@@ -1,4 +1,4 @@
-"""DSP oracles for the three continuous stereo effects, using independent fixtures."""
+"""DSP oracles for continuous stereo effects, using independent fixtures."""
 
 import numpy as np
 import pytest
@@ -53,6 +53,28 @@ def test_crusher_dry_and_sample_holding():
 
 
 @pytest.mark.parametrize('ksmps,mode', [(32, 'midi'), (64, 'midi'), (1, 'midi'), (1, 'score')])
+def test_foldover_reflections_symmetry_and_blend(ksmps, mode):
+    # Let interpolation settle, then cross four fold points on each channel.
+    source = np.zeros((4800, 2), dtype=np.float32)
+    ramp = np.arange(9) / 64
+    source[128:137] = np.column_stack([ramp, -ramp])
+    settings = dict(ksmps=ksmps, mode=mode, fo_fold=1)
+    wet = render('foldover', source, **settings)
+    # At 64x drive the peaks alternate sign. Allow the 8 Hz DC filter's small droop.
+    peak = .125 + .875 / 64
+    expected = peak * np.array([0, 1, 0, -1, 0, 1, 0, -1, 0])
+    np.testing.assert_allclose(wet[128:137, 0], expected, atol=2e-4)
+    np.testing.assert_allclose(wet[:, 0], -wet[:, 1], atol=1e-9)
+
+    biased = render('foldover', source, fo_symmetry=1, **settings)
+    np.testing.assert_allclose(biased[129], peak * np.array([-.5, -1]), atol=2e-4)
+    dry = render('foldover', source, fo_mix=0, **settings)
+    np.testing.assert_array_equal(dry, source)
+    blend = render('foldover', source, fo_mix=.25, **settings)
+    np.testing.assert_allclose(blend, .75 * dry + .25 * wet, atol=1e-9)
+
+
+@pytest.mark.parametrize('ksmps,mode', [(32, 'midi'), (64, 'midi'), (1, 'midi'), (1, 'score')])
 def test_harmonizer_dry_and_unison_latency(ksmps, mode):
     source = np.zeros((8192, 2), dtype=np.float32)
     source[2048] = [.2, -.1]
@@ -86,20 +108,22 @@ def test_harmony_frequencies_levels_and_stereo_separation(voice, interval):
     np.testing.assert_array_equal(render('harmonizer', source, **values), 0)
 
 
-@pytest.mark.parametrize('name', ['stereo_widener', 'bit_crusher', 'harmonizer'])
+@pytest.mark.parametrize('name', ['stereo_widener', 'bit_crusher', 'foldover', 'harmonizer'])
 def test_controller_endpoints_silence_finiteness_and_tails(name):
     patch = load_patch_fixture(name)
     controls = [n for n in patch.graph.nodes if n.opcode == 'perf_controller']
     settings = [{}] + [{n.id: n.params[endpoint]} for n in controls for endpoint in ('min', 'max')]
     t = np.arange(SR // 4) / SR
     source = np.column_stack([.08 * np.sin(2 * np.pi * 440 * t), .06 * np.sin(2 * np.pi * 660 * t)])
+    # Allow 300 ms for Foldover's 8 Hz DC filter to settle after an abrupt cut.
+    seconds = .6 if name == 'foldover' else .5
     for values in settings:
         silent = render(name, np.zeros((SR // 20, 2)), **values)
         np.testing.assert_array_equal(silent, 0)
-        audio = render(name, source, seconds=.5, **values)
+        audio = render(name, source, seconds=seconds, **values)
         assert np.isfinite(audio).all()
         assert np.max(abs(audio)) < 1
         assert np.max(abs(audio[-2400:])) < 1e-6
-    if name == 'bit_crusher':
+    if name in ('bit_crusher', 'foldover'):
         source[:, 1] = 0
         np.testing.assert_array_equal(render(name, source)[:, 1], 0)

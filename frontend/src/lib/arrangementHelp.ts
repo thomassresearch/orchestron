@@ -9,6 +9,8 @@ Pads are named 1–8 in the arranger and #1–#8 in sequencers. Defaults are gre
 
 ## Tracks and lane controls
 
+Turn the wheel over the tracks to scroll vertically. Turn it over the beat or loop ruler to zoom. Pinch or hold Ctrl and turn the wheel to zoom anywhere in the track window.
+
 The lane header shows the assigned rack instrument below the track name, alongside its MIDI information and controls. Select the lane and open the Inspector to read long instrument names in full.
 
 The triangle beside a track title opens or closes its editor. Click anywhere in an occurrence to select it and open the lane; Cmd/Ctrl-click toggles selection. Empty timeline space clears highlights and sets Position without changing expansion. Closing preserves editing context; New/Load/Import resets it. Melodic and drummer sequencers provide an upper-right pattern workspace; controller and arpeggiator editors retain Patterns and phrases.
@@ -96,6 +98,8 @@ Doppelklicke in der Arrangement-Vorschau auf ein Pad-Vorkommen, um das nummerier
 Pads heißen im Arranger 1–8 und in Sequencern #1–#8. Standardfarben sind Grün für Pads, Rot für Gruppen, Violett für Supergruppen und Dunkel für Pausen. Nummern bezeichnen Pad-Plätze, keine Dauer. Rechtsklick auf ein musikalisches Vorkommen oder einen Paletteneintrag bietet Farbe festlegen und Farbe zurücksetzen. Eine eigene Farbe wird für die Definition dieser Spur gespeichert und gilt für Palette und alle Vorkommen; Sequencer-Farben bleiben unverändert.
 
 ## Spuren und Spurregler
+
+Über den Spuren scrollst du mit dem Mausrad nach oben oder unten, über dem Zeit- oder Schleifenlineal zoomst du. Im gesamten Spurfenster kannst du mit zwei Fingern auf dem Trackpad oder mit Strg und Mausrad zoomen.
 
 Unter dem Spurnamen steht das zugewiesene Rack-Instrument. MIDI-Kanal und Spurbedienelemente bleiben im Spurkopf sichtbar. Wähle die Spur und öffne den Inspektor, um lange Instrumentennamen vollständig zu lesen.
 
@@ -185,6 +189,8 @@ Les pads sont nommés 1–8 dans l’arrangeur et #1–#8 dans les séquenceurs.
 
 ## Pistes et commandes
 
+La molette fait défiler les pistes verticalement. Sur la règle des temps ou de boucle, elle permet de zoomer. Partout dans la zone des pistes, rapprochez ou écartez deux doigts sur le pavé tactile ou tournez la molette en maintenant Ctrl pour zoomer.
+
 Le nom de l’instrument du rack figure sous le nom de la piste. Le canal MIDI et les commandes restent visibles dans l’en-tête. Sélectionnez la piste et ouvrez l’Inspecteur pour lire les noms d’instruments en entier.
 
 Le triangle près du nom ouvre ou ferme l’éditeur. Cliquez n’importe où dans une occurrence pour la sélectionner et ouvrir la piste ; Cmd/Ctrl-clic bascule la sélection. Cliquer un espace vide efface les sélections et règle Position sans changer l’ouverture. Fermer conserve le contexte ; Nouveau/Charger/Importer le réinitialise. Les séquenceurs mélodiques et de batterie disposent d’un atelier en haut à droite ; contrôleurs et arpégiateurs gardent Motifs et phrases.
@@ -272,6 +278,8 @@ En la vista previa de Arreglo, haz doble clic en una aparición para editar su p
 Los pads se llaman 1–8 en el arreglador y #1–#8 en los secuenciadores. Colores predeterminados: pads verdes, grupos rojos, supergrupos violetas y silencios oscuros. Los números identifican espacios, no duraciones. El clic derecho en una aparición musical o entrada de paleta ofrece Establecer color y Restablecer color. El color se guarda para esa definición de pista y lo comparten su paleta y todas sus apariciones; los colores del secuenciador no cambian.
 
 ## Pistas y controles
+
+La rueda desplaza las pistas en vertical. Sobre la regla de pulsos o de bucle cambia el zoom. Para cambiar el zoom en toda el área de pistas, junta o separa dos dedos en el panel táctil o mantén pulsada la tecla Ctrl y gira la rueda.
 
 El instrumento del rack aparece debajo del nombre de la pista. El canal MIDI y los controles siguen visibles en la cabecera. Selecciona la pista y abre el Inspector para leer los nombres completos de los instrumentos.
 

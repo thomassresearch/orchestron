@@ -117,6 +117,12 @@ Drag a group label to move its members along their lanes. With the label focused
 
 Hold **Option/Alt** while dragging the label to copy the group's placements. Every group whose members were all copied gets a new label and outline. If two copied groups share a clip, they share its new placement too. Copies on their original lanes share the original patterns.
 
+If the copy looks adjacent but the preview turns red, check the overlap shown on the blocking lane. The message names the track and clip and gives the overlap in master beats. Hidden automation can also block the drop. Choose **Automation** to reveal its lane.
+
+For example, a four-bar group in 4/4 starts at **5.1**. Its Cutoff clip extends **0.01776** master beats past **9.1**. To end it exactly at **9.1**, click the Cutoff clip header and set **Length · master beats** to **16** in the Inspector. Press Tab, then Option/Alt-drag the group label again. Trimming the window preserves the underlying [automation curve](instrument_automation.md#edit-a-slow-curve-inside-its-clip).
+
+![A red marker at 9.1 shows where the copy overlaps the Cutoff clip by 0.01776 master beats](../../screenshots/arranger-group-overlap.png)
+
 Drag a clip’s own name to move it individually. Splitting it gives both pieces all its memberships. Merging requires the selected clips to belong to exactly the same groups. Right-click a label and choose **Ungroup clips** to remove that group. Deleting a clip removes it from every group. A group dissolves when fewer than two members remain. Group edits support **Apply**, **Cancel**, **Undo** and **Redo**.
 
 ![Overlapping clip groups with stacked labels, separate outlines and the two Pulse members highlighted](../../screenshots/arranger-named-clip-groups.png)
@@ -286,6 +292,10 @@ Double-click a pattern name or its note preview to open the editor. You can also
 
 Press **Play** to hear musical edits at their position in the arrangement. You can keep editing while it plays or switch tracks to hear the result in context.
 
+On a Score track connected to [Singer](score_sequencers.md#sing-a-melody), look below the notes in each pattern to check the lyrics. Each word starts at its first syllable, even when two words share a note. In *Going on a walk*, **Going** spans two notes and **on** starts at the third. If you see **...**, zoom in or hover over the dots to read the words.
+
+![Two repetitions of Going on a walk aligned with the notes in New pattern 2 on a Solo Singer track](../../screenshots/arranger-score-lyrics.png)
+
 Melodic and Score clips use compact Note maps. Drums use step dots with a fixed velocity gradient. Arpeggiators show parameters, because their pitches depend on incoming chords. Controller clips preview curves, step values or gate pulses. Double-click a pattern to edit it in the panel below the timeline. In **Settings**, choose **Curve Mode**, **Step Mode** or **Gate Mode**. Each mode keeps its edits when you switch. For exact curve values, open **Settings → Curve point · Position / Value**.
 
 ![A filter cutoff pattern with a preview in the track and one curve editor below the timeline](../../screenshots/arranger-controller-curve-editor.png)
@@ -316,6 +326,20 @@ Double-click any pattern placement to edit its shared definition. The toolbar sh
 
 Double-clicking the clip header opens the top-level item at the clicked beat. See [Edit and save](pattern_pads_and_pad_looper.md#edit-and-save) to change one occurrence or all linked uses. A variation within a loop can split its window into before, edited and after parts while preserving the song's timing.
 
+### Manage patterns
+
+Removing a placement leaves its pattern available in **Add content** and **Live**. To remove the pattern itself, open **⋮** beside the track name and choose **Manage patterns**. You can also right-click the track name or focus it and press Shift+F10.
+
+**Uses** counts placements within clip boundaries, including repeats, muted placements and patterns inside groups. A lock means the pattern is still needed. For example, the *Bridge* below has zero uses because the clip ends before it plays. Lengthening the clip can bring it back. *Outro* belongs to a saved group. Pending edits can also protect a pattern.
+
+![Manage patterns for Lead vocal with Verse variation 1 selected, two unused patterns and locks on the saved Outro and hidden Bridge](../../screenshots/arranger-manage-patterns.png)
+
+1. Check **Unused only** to show the patterns you can delete. If you are previewing or launching a pattern on this track in Live, stop it first.
+2. Select the variations to remove and choose **Delete selected**, or choose **Delete all unused** for the whole track. Check the names and confirm **Delete patterns**.
+3. Choose **Apply** in Arrange to keep the change, then **Save Performance**. The patterns disappear from this track’s picker and Live launcher. Physical pads and patterns on other tracks stay intact.
+
+One **Undo** restores the batch in its original order, including any lyrics. **Redo** removes it again. Before applying, **Cancel** discards all pending arrangement edits.
+
 ## Play and jam
 
 Beside **BPM**, the transport shows playhead time / total song length in `mm:ss.ff`, where `ff` is hundredths of a second. The total includes trailing silence up to **Song end**. When a passage loops, the first time follows the playhead back to the loop start and the second still shows the full song length. Changing BPM recalculates both times.
@@ -334,7 +358,11 @@ Arpeggiator **Play edit** waits for incoming notes or a chord on its input chann
 
 ![Drummer editor highlighting the current step during Play edit](../../screenshots/clip-arranger-edit-playback.png)
 
-Drag left or right on the numbered ruler above the tracks to loop any passage, including part of a pattern or a gap between clips. The amber highlight previews both boundaries. Release the mouse to turn on **Loop** for all tracks. Drag again to replace the range, or turn off **Loop** to clear it. A single click on the ruler still moves the playhead.
+Drag left or right on the numbered ruler above the tracks to loop any passage, including part of a pattern or a gap between clips. The amber highlight previews both boundaries. Release the mouse to turn on **Loop** for all tracks. Drag again to replace the range, or turn off **Loop** to clear it. Click once on the ruler to seek.
+
+During playback, the amber range changes immediately. The cyan playhead, **Position** and song clock follow the audio already in the browser buffer, then jump together when you hear the new passage. With the song stopped, a click moves the playhead immediately.
+
+![The cyan playhead crosses the drums, bass and cutoff lanes at beat 6.4 within a loop from bar 5 through bar 8](../../screenshots/arranger-audible-loop.png)
 
 ![An amber range on the position ruler starts and ends inside a clip, with Loop active in the song transport](../../screenshots/arranger-ruler-loop.png)
 
@@ -356,13 +384,17 @@ Loading selects a clip even when looping is off: a matching saved loop takes pri
 
 Check **Follow playhead** beside **Zoom** to scroll the tracks during song playback. At first the vertical line moves across the tracks. When it reaches the middle, it stays there as the ruler and tracks scroll together. Once **Song end** is visible, scrolling stops and the line moves to the end. If the whole song fits on screen, the tracks stay still throughout playback.
 
-Use the mouse wheel or swipe up or down with two fingers to reach other tracks while the timeline follows the song. A slightly diagonal swipe still moves only between tracks. To zoom while following, pinch or hold **Ctrl** and turn the wheel.
+The wheel works the same way with **Follow playhead** on or off.
+
+- **Over tracks, clips and instrument headers**, turn the wheel or swipe up or down with two fingers to reach other tracks. While following the song, a slightly diagonal swipe still moves only between tracks.
+- **Over the ruler**, roll up to zoom in or down to zoom out.
+- **Anywhere in the track window**, hold **Ctrl** and turn the wheel to zoom. On a trackpad, spread two fingers to zoom in or pinch them together to zoom out.
 
 ![Lower tracks after scrolling down during playback, with Follow playhead checked and the playhead centered](../../screenshots/arranger-follow-playhead.png)
 
 Uncheck **Follow playhead** to browse another passage while the song plays. Check it again to return to the current position. The arranger remembers your choice when you pause or switch views. It starts unchecked when you create, load or import a performance or reload the page.
 
-Zoom anywhere in the track window, including instrument headers. On a Mac trackpad, spread two fingers to zoom in or pinch them together to zoom out. On Windows or Linux, the wheel alone zooms whenever the timeline isn’t following playback. Roll up to zoom in or down to zoom out. The beat stays under the pointer until the view reaches either end. Over the fixed name and controls column, zoom keeps the leftmost visible beat in place.
+When you zoom, the beat stays under the pointer until the view reaches either end. Over the fixed name and controls column, zoom keeps the leftmost visible beat in place. During playback, **Follow playhead** resumes when you finish zooming.
 
 ![Two views of the arranger with the pointer on the same bar line before and after zooming in](../../screenshots/arranger-pointer-zoom.png)
 

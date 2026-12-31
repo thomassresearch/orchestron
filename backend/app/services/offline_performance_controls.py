@@ -148,6 +148,8 @@ def capture_controls(targets, events, notes, *, independent_voices=False):
             target.performance_controller_midi_ccs.clear()
             continue
         definitions = {d.node_id: d for d in controls}
+        # Vocal phrases may start before a note and outlive its release.
+        phrase_control = any(n.opcode == "singer" for n in target.patch.graph.nodes)
         pitches = controller_note_filters(target.patch.graph) if target.patch.graph.control_flow else {}
         # Only prove a voice has ended for simple, score-gated graphs. Release
         # opcodes, MIDI sustain, legato, and internal schedulers may extend it.
@@ -176,7 +178,7 @@ def capture_controls(targets, events, notes, *, independent_voices=False):
                     # six-decimal SCORE clock, even if no later CC touches the voice.
                     sounding = pos >= 0 and spans[pos][0] <= time <= spans[pos][1]
                     possible_tail = not simple and bool(spans) and time > spans[0][0]
-                    dynamic = definition.update_mode == "live" and (target.always_on or independent_voices or sounding or possible_tail)
+                    dynamic = definition.update_mode == "live" and (target.always_on or phrase_control or independent_voices or sounding or possible_tail)
                 current = value
                 if dynamic:
                     break

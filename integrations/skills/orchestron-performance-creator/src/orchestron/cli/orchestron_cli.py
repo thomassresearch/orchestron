@@ -1482,6 +1482,12 @@ def normalize_score_tracks(tracks: Any, timing: dict[str, Any]) -> list[dict[str
                 note["velocity"] = integer(note.get("velocity", 100), 0, 127, "velocity")
                 integer(note.get("startTicks"), 0, 8192 * SCORE_TICKS_PER_QUARTER - 1, "startTicks")
                 integer(note.get("durationTicks"), 1, 8192 * SCORE_TICKS_PER_QUARTER, "durationTicks")
+            if "vocals" in pad:
+                from orchestron.singer import vocals
+                try:
+                    vocals(pad["vocals"], notes)
+                except ValueError as exc:
+                    raise OrchestronCliError("invalid_singer", str(exc)) from exc
             total += len(notes)
             normalized.append(pad)
         track["pads"] = normalized
@@ -1509,6 +1515,7 @@ def score_track_runtime(track: dict[str, Any]) -> dict[str, Any]:
         "pad_loop_enabled": track["padLoopEnabled"], "pad_loop_repeat": track["padLoopRepeat"],
         "pad_loop_sequence": compile_pad_loop_sequence(track),
         "pads": [{"pad_index": index, "length_beats": pad["lengthBeats"],
+                  **({"vocals": copy.deepcopy(pad["vocals"])} if "vocals" in pad else {}),
                   "scale_root": pad["scaleRoot"], "scale_type": pad["scaleType"], "mode": pad["mode"],
                   "notes": [{"id": n["id"], "pitch": n["pitch"], "velocity": n["velocity"],
                              "start_ticks": n["startTicks"], "duration_ticks": n["durationTicks"]} for n in pad["notes"]]}
@@ -1751,8 +1758,20 @@ def normalize_performance_config(
     patches: list[dict[str, Any]],
     *, reconcile_mappings: bool = True,
 ) -> dict[str, Any]:
-    if config.get("version", 1) not in range(1, 41):
+    if config.get("version", 1) not in range(1, 45):
         raise OrchestronCliError("unsupported_version", "Unsupported performance version.")
+    from orchestron.singer import editable_harmony, member_harmony, part_expression, singer_features
+    try:
+        if part_expression(config) and config.get("version") != 44:
+            raise ValueError("Part expression requires performance v44")
+        if member_harmony(config) and config.get("version") not in (43, 44):
+            raise ValueError("Individual singers require performance v43")
+        if editable_harmony(config) and config.get("version") not in (42, 43, 44):
+            raise ValueError("Editable Singer harmonies require performance v42")
+        if singer_features(config) and config.get("version") not in (41, 42, 43, 44):
+            raise ValueError("singer_format requires performance v41")
+    except ValueError as exc:
+        raise OrchestronCliError("invalid_singer", str(exc)) from exc
     from orchestron.timing_migration import migrate_sequencer_timing
     migrated = migrate_sequencer_timing(config)
     if migrated is not config:
@@ -2032,6 +2051,8 @@ def session_assignments_from_config(config: dict[str, Any]) -> list[dict[str, An
             row["controller_midi_channel"] = instrument["controllerMidiChannel"]
         if instrument.get("dx7Banks"):
             row["dx7_banks"] = instrument["dx7Banks"]
+        if "singer" in instrument:
+            row["singer"] = copy.deepcopy(instrument["singer"])
         if "sampleMap" in instrument:
             row["sample_map"] = sample_player.wire_map(instrument["sampleMap"])
         if "audioGraph" not in config:
@@ -3863,6 +3884,12 @@ def build_runtime_config(config: dict[str, Any], *, clip_projection: bool = Fals
     sequencer = ensure_sequencer(config)
     timing = sequencer.get("timing") or default_timing()
     score_tracks = [score_track_runtime(track) for track in (sequencer["scoreTracks"] if clip_projection else normalize_score_tracks(sequencer["scoreTracks"], timing))]
+    if not clip_projection:
+        for track in score_tracks:
+            channel = track["midi_channel"]
+            owners = [b.get("id") for b in config.get("instruments", []) if b.get("midiChannel")==channel]
+            if len(owners)==1 and owners[0] and not any(a.get("inputChannel")==channel for a in sequencer.get("arpeggiators", [])):
+                track["instrument_id"] = owners[0]
     tracks = []
     for track in sequencer.get("tracks", []):
         if not isinstance(track, dict):
@@ -4034,6 +4061,7 @@ def build_runtime_config(config: dict[str, Any], *, clip_projection: bool = Fals
         "playback_end_step": end_step,
         "playback_loop": False,
         "tracks": tracks,
+        **({"singer_takes": copy.deepcopy(config["singerTakes"])} if "singerTakes" in config else {}),
         "score_tracks": score_tracks,
         "controller_tracks": controller_tracks,
         "arpeggiators": arpeggiators,
@@ -4054,6 +4082,7 @@ def canonical_runtime_assignments(assignments: Any) -> list[dict[str, Any]]:
                 "patch_id": assignment.get("patch_id", assignment.get("patchId")),
                 "midi_channel": int(assignment.get("midi_channel", assignment.get("midiChannel", 1))),
                 "dx7_banks": assignment.get("dx7_banks", {}),
+                "singer": assignment.get("singer"),
                 "sample_map": sorted((entry["note"], entry.get("asset_id", entry.get("assetId")))
                                      for entry in (assignment.get("sample_map") or {}).get("entries", [])),
                 "effect_routes": sorted(
@@ -4438,6 +4467,7 @@ def update_session_config(ctx: CliContext, mutator, *, topology=False) -> dict[s
 
 
 def command_edit_sequencers_list(args: argparse.Namespace, ctx: CliContext) -> None:
+    from orchestron.song_inspect import local_takes, vocal_details
     config = load_edit_session(ctx.session_file).get("config", {})
     if config.get("sequencer", {}).get("clipArrangement") is not None:
         from orchestron.song_inspect import inspect
@@ -4446,10 +4476,10 @@ def command_edit_sequencers_list(args: argparse.Namespace, ctx: CliContext) -> N
     result = []
     for kind, track in [*note_sequencers(config), *(("score", t) for t in config.get("sequencer", {}).get("scoreTracks", []))]:
         result.append({**summarize_device(track), "type": kind, "activePad": int(track.get("activePad", 0)) + 1,
-                       "pads": [{"pad": index + 1, "stepCount": pad.get("stepCount"), "lengthBeats": pad.get("lengthBeats")}
+                       "pads": [{"pad": index + 1, "stepCount": pad.get("stepCount"), "lengthBeats": pad.get("lengthBeats"), **vocal_details(pad)}
                                 for index, pad in enumerate(track.get("pads", []))],
                        "rows": copy.deepcopy(track.get("rows", []))})
-    print_payload({"sequencers": result}, ctx)
+    print_payload({"sequencers": result, **local_takes(config)}, ctx)
 
 
 def command_edit_step_timing(args: argparse.Namespace, ctx: CliContext) -> None:
@@ -4587,6 +4617,7 @@ def command_edit_instruments_list(args: argparse.Namespace, ctx: CliContext) -> 
                 "alwaysOn": patch_is_always_on(patch),
                 "midiChannel": instrument.get("midiChannel"),
                 **({"dx7Banks": instrument["dx7Banks"]} if instrument.get("dx7Banks") else {}),
+                **({"singer": copy.deepcopy(instrument["singer"])} if "singer" in instrument else {}),
                 **({"sampleMap": instrument["sampleMap"]} if "sampleMap" in instrument else {}),
                 "performanceControllers": patch.get("performance_controllers", []),
                 "performanceControllerValues": instrument.get("performanceControllerValues", {}),
@@ -4793,7 +4824,7 @@ def command_edit_samples(args: argparse.Namespace, ctx: CliContext) -> None:
             config.setdefault("sampleAssets", {})[identity] = uploaded["asset"]
             entries[note] = {"note": note, "assetId": identity}
         instrument["sampleMap"] = {"version": 1, "entries": sorted(entries.values(), key=lambda entry: entry["note"])}
-        config["version"] = sample_player.VERSION
+        config["version"] = max(config.get("version", 1),sample_player.VERSION)
         return {"bindingId": args.binding, "mapping": instrument["sampleMap"]}
 
     result = apply(session["config"]) if args.sample_command == "list" else update_session_config(ctx, apply)
@@ -5086,7 +5117,7 @@ def command_edit_add_score_sequencer(args: argparse.Namespace, ctx: CliContext) 
         if len({t["id"] for t in tracks}) != len(tracks):
             raise OrchestronCliError("invalid_score_sequencer", "Score track IDs must be unique.")
         sequencer["scoreTracks"] = tracks
-        config["version"] = CURRENT_CONFIG_VERSION
+        set_authored_version(config)
         return tracks[-1]
 
     print_payload(summarize_device(update_session_config(ctx, mutate)), ctx)

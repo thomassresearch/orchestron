@@ -88,7 +88,7 @@ async page => {
     });
     const lead = library.find(p => p.name === "UX Baseline Routed");
     const original = await bindings();
-    const category = { melody: "Melody", bass: "Bass", percussion: "Percussion", effects_noise: "Effects / Noise", continuous: "Continuous (always-on)" }[lead.instrument_type];
+    const category = { melody: "Melody", bass: "Bass", percussion: "Percussion", drones: "Drones", effects_noise: "Effects / Noise", continuous: "Continuous (always-on)" }[lead.instrument_type];
     const group = picker.getByRole("button", { name: new RegExp(category.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")) }).first();
     for (const [width, height] of [[1440, 900], [900, 650], [390, 844], [640, 360]]) {
       await page.setViewportSize({ width, height });

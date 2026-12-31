@@ -55,13 +55,17 @@ def status(key: str, x_render_token: str = Header(), jobs=Depends(manager)):
     with jobs.lock:
         job = jobs.get(key, x_render_token)
         return {**job.state, "elapsedSeconds": (job.finished or monotonic()) - job.started if job.started else 0,
-                "expiresIn": max(0, jobs.settings.render_retention - (monotonic() - job.finished)) if job.finished else None}
+                "expiresIn": max(0, job.retention(jobs.settings) - (monotonic() - job.finished)) if job.finished else None}
 
 
 @router.delete("/{key}")
 def cancel(key: str, x_render_token: str = Header(), jobs=Depends(manager)):
     with jobs.lock:
         job = jobs.get(key, x_render_token)
+        if job.fmt == "zip" and job.finished:
+            jobs.discard(job)
+            del jobs.jobs[key]
+            return {"status": "cancelled"}
         job.cancel()
         return job.state
 
@@ -77,7 +81,7 @@ def decide(key: str, normalize: bool, x_render_token: str = Header(), jobs=Depen
 def download(key: str, x_render_token: str = Header(), jobs=Depends(manager)):
     with jobs.lock:
         job = jobs.get(key, x_render_token)
-        if job.state["status"] != "completed":
+        if job.fmt == "zip" or job.state["status"] != "completed":
             raise HTTPException(409, "Audio unavailable")
         audio = job.result.open("rb")
 

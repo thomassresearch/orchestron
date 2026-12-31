@@ -17,6 +17,7 @@ Hold an open chord, then change harmony. Choose a slow attack for a gentle entra
 | [PAD with VCOs and LFOs](../pad_with_vcos_and_lfos.md) | Different filter movements on the left and right. |
 | [Synth Pad](../synth_pad.md) | Soft, spacious chords built from a PADsynth waveform. |
 | [Undertow Motion Pad](../undertow_motion_pad.md) | A dark, dry pulse with a slow sweep independent of tempo. |
+| [Veil · Comb Swarm](../veil_comb_swarm.md) | Hold a key to draw a ringing drone out of filtered noise. |
 
 **Also try** [Almost DX7](../almost_dx7.md) · [EBM DW — Choir Drone](../choir_drone.md) · [EBM DW — Noise Metal FX](../noise_metal_fx.md) · [EBM DW — String Ensemble](../string_ensemble.md) · [JP-8000 Supersaw](../jp_8000_supersaw.md) · [Real DX7](../real_dx7.md)
 <!-- manual-contents:end -->

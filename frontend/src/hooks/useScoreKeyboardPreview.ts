@@ -4,6 +4,7 @@ import { scoreCopy } from "../components/sequencer/scoreCopy";
 import type { BrowserClockAudioClient } from "../lib/browserClockAudio";
 import { useAppStore } from "../store/useAppStore";
 import { missingNoteInstrument } from "../lib/clipArranger/instrumentLanes";
+import { PianoPreview } from "../lib/pianoPreview";
 import { api } from "../api/client";
 
 type Voice = {
@@ -13,11 +14,12 @@ type Voice = {
   end: () => void;
 };
 
-/** Manual MIDI only: starting the engine never starts a score or the arranger. */
+/** Score keys and scratchpad badges share note lifetimes without starting transport. */
 export function useScoreKeyboardPreview(
   client: MutableRefObject<Pick<BrowserClockAudioClient, "prime" | "sendManualMidi">>,
   setError: (error: string | null) => void
 ): PreviewScoreNote {
+  const piano = useRef<PianoPreview | null>(null);
   const voices = useRef(new Map<string, Voice>());
   const deliveries = useRef(new Map<string, Promise<void>>());
   const reportError = useRef(setError);
@@ -35,21 +37,24 @@ export function useScoreKeyboardPreview(
     });
     return () => {
       unsubscribe();
+      piano.current?.close();
       for (const voice of held.values()) for (const release of [...voice.holders]) release();
     };
   }, []);
 
   return useCallback<PreviewScoreNote>((note, onRelease) => {
     const source = "trackId" in note ? `score-keyboard:${note.trackId}` : `scratchpad:${note.keyboardId}`;
-    const key = `${source}:${note.midiChannel}:${note.pitch}`;
+    const local = "trackId" in note && note.piano;
+    const key = `${local ? "piano:" : ""}${source}:${note.midiChannel}:${note.pitch}`;
     const existing = voices.current.get(key);
     const state = useAppStore.getState();
-    if ("trackId" in note && missingNoteInstrument(note.trackId, state.sequencer, state.sequencerInstruments)) return onRelease;
+    // The editor resolves Singer from the current draft, which can differ from the saved lane.
+    if (!local && "trackId" in note && missingNoteInstrument(note.trackId, state.sequencer, state.sequencerInstruments)) return onRelease;
     let end!: () => void;
     const released = new Promise<void>(resolve => { end = resolve; });
     const voice: Voice = existing ?? {
       holders: new Set(), generation: state.performanceWorkspaceGeneration,
-      session: state.activeSessionState === "running" ? state.activeSessionId : null, end
+      session: !local && state.activeSessionState === "running" ? state.activeSessionId : null, end
     };
     const release = () => {
       if (!voice.holders.delete(release)) return;
@@ -63,6 +68,14 @@ export function useScoreKeyboardPreview(
     if (existing) return release;
     voices.current.set(key, voice);
     reportError.current(null);
+    if (local) {
+      piano.current ??= new PianoPreview();
+      void piano.current.play(note.pitch, released).catch(() => {
+        if (voice.holders.size) reportError.current(scoreCopy(useAppStore.getState().guiLanguage).previewError);
+        for (const stop of [...voice.holders]) stop();
+      });
+      return release;
+    }
     // Call prime synchronously inside the browser's user-activation gesture.
     const primed = client.current.prime();
     // Observe a priming failure immediately even while a previous release is pending.

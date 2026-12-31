@@ -3,6 +3,7 @@ from __future__ import annotations
 from collections import defaultdict, deque
 from typing import Iterable
 
+from backend.app.services import compiler_singer as singer
 from backend.app.models.opcode import PortSpec, SignalType
 from backend.app.models.patch import Connection, EngineConfig, NodeInstance, PatchGraph
 from backend.app.services.compiler_common import CompiledGraphContext, CompiledNode, CompilationError, PatchInstrumentTarget
@@ -16,13 +17,13 @@ def resolve_shared_engine(targets: list[PatchInstrumentTarget]) -> EngineConfig:
     return targets[0].patch.graph.engine_config
 
 
-def validate_target_channels(targets: list[PatchInstrumentTarget]) -> None:
+def validate_target_channels(targets: list[PatchInstrumentTarget], *, phrase_files=False) -> None:
     seen: set[int] = set()
     for target in targets:
         channel = int(target.midi_channel)
         if channel < 0 or channel > 16:
             raise CompilationError([f"Invalid MIDI channel '{channel}'. Expected values in the range 0..16."])
-        if channel == 0:
+        if channel == 0 or (phrase_files and singer.has_singer(target.patch)):
             continue
         if channel in seen:
             raise CompilationError([f"MIDI channel '{channel}' is assigned to more than one instrument."])
@@ -55,6 +56,7 @@ def compile_graph_context(graph: PatchGraph, opcode_service: OpcodeService) -> C
         raise CompilationError(errors)
 
     owners = control_flow_owners(graph)
+    singer.validate_singer_graph(graph, owners)
     root_nodes = [node for node in graph.nodes if node.id not in owners]
     root_links: list[Connection] = []
     for link in graph.connections:

@@ -8,6 +8,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy import select
 from sqlalchemy.orm import load_only
 
+from backend.app.services import singer_bundle
 from backend.app.api.deps import get_container
 from backend.app.core.container import AppContainer
 from backend.app.models.song_material import Capture, Metadata, Resolve, validate_fragment
@@ -22,6 +23,13 @@ from backend.app.storage.db import PatchRecord, PerformanceVersionRecord, SongMa
 
 router = APIRouter(prefix="/song-materials", tags=["song materials"])
 Container = Annotated[AppContainer, Depends(get_container)]
+
+
+def verify_takes(container, data):
+    try:
+        singer_bundle.verify(container, data)
+    except ValueError as error:
+        raise HTTPException(422, str(error)) from error
 
 
 def read(db, key, revision=None):
@@ -117,6 +125,7 @@ def save(request: Capture, container: Container):
         except ValueError as exc:
             raise HTTPException(413, str(exc)) from exc
         container.performance_service.verify_samples(data)
+        verify_takes(container, data)
         with persist_asset_references(container.gen_asset_service, data):
             info = {
                 **request.model_dump(include=set(Metadata.model_fields)),
@@ -175,4 +184,5 @@ def resolve(key: str, request: Resolve, container: Container):
         data = json.loads(read(db, key, request.revision).payload)
         with persist_asset_references(container.gen_asset_service, data):
             container.performance_service.verify_samples(data)
+            verify_takes(container, data)
         return resolve_definitions(db, data["patchDefinitions"], set(request.requested))

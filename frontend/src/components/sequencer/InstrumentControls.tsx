@@ -1,3 +1,4 @@
+import { SingerRack } from "./SingerRack";
 import { useMemo } from "react";
 import { audioCopy } from "../../lib/audioCopy";
 import { MASTER } from "../../lib/audioRouting";
@@ -38,6 +39,7 @@ export function InstrumentControls({ ids, language, onSamples }: {
           {owner && <small>{audio("inserts")} · {ownerIndex >= 0 && `${ui.patch(ownerIndex + 1)} · `}{owner === MASTER ? audio("master") : patchesById.get(bindings[ownerIndex]?.patchId)?.name ?? owner}</small>}
           {owner && <InsertBypass id={row.id} name={item?.name ?? row.patchId} patch={item} language={language} />}
         </header>
+        {item?.has_singer && <SingerRack binding={row} language={language} running={running} />}
         <PerformanceControllerRack key={row.patchId} binding={row} patch={item} language={language} running={running} />
         {!item?.performance_controllers?.length && <p>{copy("noControls")}</p>}
         <div className="ws-mix-actions">

@@ -23,7 +23,7 @@ beforeEach(() => {
   error.mockReset();
   vi.spyOn(api, "sendSessionMidiEvent").mockResolvedValue({ session_id: "session", state: "running", detail: "sent" });
 });
-afterEach(async () => { await act(async () => cleanup()); vi.restoreAllMocks(); });
+afterEach(async () => { await act(async () => cleanup()); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 
 it("primes immediately and auditions through manual MIDI without editing or moving transport", async () => {
   const before = useAppStore.getState(), ended = vi.fn(), { result } = setup();
@@ -160,4 +160,59 @@ it("keeps manual Score previews silent when the old channel is reused after unas
   expect(sendManualMidi).not.toHaveBeenCalled();
   release();
   expect(ended).toHaveBeenCalledOnce();
+});
+
+it("shares a piano voice until the last release, plays chords and cleans up without MIDI", async () => {
+  const damp = vi.fn(), close = vi.fn().mockResolvedValue(undefined);
+  const tones: { frequency: { value: number }; start: ReturnType<typeof vi.fn>; stop: ReturnType<typeof vi.fn> }[] = [];
+  vi.stubGlobal("AudioContext", class {
+    state = "running";
+    currentTime = 1;
+    sampleRate = 48000;
+    close = close;
+    createGain() {
+      return { connect: vi.fn(), gain: { setValueAtTime: vi.fn(), linearRampToValueAtTime: vi.fn(),
+        exponentialRampToValueAtTime: vi.fn(), setTargetAtTime: damp } };
+    }
+    createOscillator() {
+      const tone = { frequency: { value: 0 }, connect: (node: GainNode) => node, start: vi.fn(), stop: vi.fn() };
+      tones.push(tone);
+      return tone;
+    }
+  });
+  const { result, unmount } = setup();
+  const play = (pitch: number) => result.current({ ...note, piano: true, pitch }, vi.fn());
+  const one = play(69), two = play(69);
+  play(81);
+  const frequencies = tones.map(tone => tone.frequency.value);
+  expect(frequencies.filter(f => f === 440)).toHaveLength(1);
+  expect(frequencies).toContain(880);
+  expect(tones.every(tone => tone.start.mock.calls.length === 1)).toBe(true);
+  await act(async () => one());
+  expect(damp).not.toHaveBeenCalled();
+  await act(async () => two());
+  expect(damp).toHaveBeenCalledOnce();
+  await act(async () => { unmount(); });
+  expect(damp).toHaveBeenCalledTimes(2);
+  expect(close).toHaveBeenCalledOnce();
+  expect(prime).not.toHaveBeenCalled();
+  expect(sendManualMidi).not.toHaveBeenCalled();
+});
+
+it("cancels a piano key released while browser audio is suspended", async () => {
+  const pending = deferred(), resume = vi.fn(() => pending.promise), createGain = vi.fn();
+  vi.stubGlobal("AudioContext", class {
+    state = "suspended";
+    resume = resume;
+    createGain = createGain;
+    close = vi.fn().mockResolvedValue(undefined);
+  });
+  const { result } = setup(), ended = vi.fn();
+  const release = result.current({ ...note, piano: true }, ended);
+  expect(resume).toHaveBeenCalledOnce();
+  await act(async () => release());
+  await act(async () => pending.resolve());
+  expect(ended).toHaveBeenCalledOnce();
+  expect(createGain).not.toHaveBeenCalled();
+  expect(prime).not.toHaveBeenCalled();
 });

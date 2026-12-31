@@ -233,7 +233,7 @@ def make_payload(config, lane, spec, previous=None):
     by_source = {
         "sequencer": {"scaleRoot", "scaleType", "mode", "steps", "grid", "velocity"},
         "drummer": {"groove", "hits"},
-        "score": {"scaleRoot", "scaleType", "mode", "notes"},
+        "score": {"scaleRoot", "scaleType", "mode", "notes", "vocals"},
         "controller": {"curve", "steps", "gateSteps"},
         "arpeggiator": set(),
     }
@@ -275,8 +275,15 @@ def make_payload(config, lane, spec, previous=None):
             "scaleRoot": music.get("scaleRoot", (previous or {}).get("scaleRoot", "C")),
             "scaleType": music.get("scaleType", (previous or {}).get("scaleType", "minor")),
             "mode": music.get("mode", (previous or {}).get("mode", "aeolian")),
-            "notes": deepcopy(music.get("notes", [])),
+            "notes": deepcopy(music.get("notes", (previous or {}).get("notes", []))),
         }
+        if "vocals" in music or "vocals" in (previous or {}):
+            from .singer import retain_lyrics, vocals
+            payload["vocals"] = deepcopy(music.get("vocals", (previous or {}).get("vocals")))
+            if "vocals" not in music:
+                retain_lyrics(payload)
+            vocals(payload["vocals"], payload["notes"])
+            upgrade(config, 13)
     elif source == "controller":
         payload = cli.default_controller_pad(length_beats=length, timing=timing)
         if previous:

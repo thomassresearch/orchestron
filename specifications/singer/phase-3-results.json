@@ -1,0 +1,498 @@
+{
+  "renderMac": [
+    {
+      "mode": "single",
+      "language": "en",
+      "kernel": "cython",
+      "starts": 2,
+      "workers": 1,
+      "prepare": 0.003,
+      "seconds": 1.683,
+      "rtf": 0.0841,
+      "peak": 0.3201,
+      "misses": 0,
+      "pages": 10,
+      "digest": "21ebfa39ae347825c93eea5f14a7a0bfd59ec330437e291211d3359d212ed704",
+      "wav": "ac267eb34689fd0768e140a065583ae8cbbb58e3de0e74a8cf01c67f2deb22cb"
+    },
+    {
+      "mode": "single",
+      "language": "de",
+      "kernel": "cython",
+      "starts": 2,
+      "workers": 1,
+      "prepare": 0.004,
+      "seconds": 1.668,
+      "rtf": 0.0834,
+      "peak": 0.27706,
+      "misses": 0,
+      "pages": 19,
+      "digest": "08f11b843c77f758ff60aa494540824524a7b67240ac8b43b880f15decacb2f7",
+      "wav": "3df22543219e41516a3d3f50848e78b7b6d8ab3ced97aaabc4f5a8ac05a92c1d"
+    },
+    {
+      "mode": "parallel",
+      "language": "en",
+      "kernel": "cython",
+      "starts": 2,
+      "workers": 3,
+      "prepare": 0.003,
+      "seconds": 1.092,
+      "rtf": 0.0546,
+      "peak": 0.3201,
+      "misses": 0,
+      "pages": 10,
+      "digest": "21ebfa39ae347825c93eea5f14a7a0bfd59ec330437e291211d3359d212ed704",
+      "wav": "ac267eb34689fd0768e140a065583ae8cbbb58e3de0e74a8cf01c67f2deb22cb"
+    },
+    {
+      "mode": "parallel",
+      "language": "de",
+      "kernel": "cython",
+      "starts": 2,
+      "workers": 3,
+      "prepare": 0.002,
+      "seconds": 1.101,
+      "rtf": 0.0551,
+      "peak": 0.27706,
+      "misses": 0,
+      "pages": 19,
+      "digest": "08f11b843c77f758ff60aa494540824524a7b67240ac8b43b880f15decacb2f7",
+      "wav": "3df22543219e41516a3d3f50848e78b7b6d8ab3ced97aaabc4f5a8ac05a92c1d"
+    }
+  ],
+  "renderDocker": [
+    {
+      "mode": "single",
+      "language": "en",
+      "kernel": "cython",
+      "starts": 2,
+      "workers": 1,
+      "prepare": 0.004,
+      "seconds": 1.716,
+      "rtf": 0.0858,
+      "peak": 0.3201,
+      "misses": 0,
+      "pages": 10,
+      "digest": "21ebfa39ae347825c93eea5f14a7a0bfd59ec330437e291211d3359d212ed704",
+      "wav": "ac267eb34689fd0768e140a065583ae8cbbb58e3de0e74a8cf01c67f2deb22cb"
+    },
+    {
+      "mode": "single",
+      "language": "de",
+      "kernel": "cython",
+      "starts": 2,
+      "workers": 1,
+      "prepare": 0.003,
+      "seconds": 1.671,
+      "rtf": 0.0835,
+      "peak": 0.27706,
+      "misses": 0,
+      "pages": 19,
+      "digest": "08f11b843c77f758ff60aa494540824524a7b67240ac8b43b880f15decacb2f7",
+      "wav": "3df22543219e41516a3d3f50848e78b7b6d8ab3ced97aaabc4f5a8ac05a92c1d"
+    },
+    {
+      "mode": "parallel",
+      "language": "en",
+      "kernel": "cython",
+      "starts": 2,
+      "workers": 3,
+      "prepare": 0.003,
+      "seconds": 1.228,
+      "rtf": 0.0614,
+      "peak": 0.3201,
+      "misses": 0,
+      "pages": 10,
+      "digest": "21ebfa39ae347825c93eea5f14a7a0bfd59ec330437e291211d3359d212ed704",
+      "wav": "ac267eb34689fd0768e140a065583ae8cbbb58e3de0e74a8cf01c67f2deb22cb"
+    },
+    {
+      "mode": "parallel",
+      "language": "de",
+      "kernel": "cython",
+      "starts": 2,
+      "workers": 3,
+      "prepare": 0.002,
+      "seconds": 1.22,
+      "rtf": 0.061,
+      "peak": 0.27706,
+      "misses": 0,
+      "pages": 19,
+      "digest": "08f11b843c77f758ff60aa494540824524a7b67240ac8b43b880f15decacb2f7",
+      "wav": "3df22543219e41516a3d3f50848e78b7b6d8ab3ced97aaabc4f5a8ac05a92c1d"
+    }
+  ],
+  "renderMacPython": [
+    {
+      "mode": "single",
+      "language": "en",
+      "kernel": "python",
+      "starts": 2,
+      "workers": 1,
+      "prepare": 0.003,
+      "seconds": 1.698,
+      "rtf": 0.0849,
+      "peak": 0.3201,
+      "misses": 0,
+      "pages": 10,
+      "digest": "21ebfa39ae347825c93eea5f14a7a0bfd59ec330437e291211d3359d212ed704",
+      "wav": "ac267eb34689fd0768e140a065583ae8cbbb58e3de0e74a8cf01c67f2deb22cb"
+    },
+    {
+      "mode": "single",
+      "language": "de",
+      "kernel": "python",
+      "starts": 2,
+      "workers": 1,
+      "prepare": 0.002,
+      "seconds": 1.656,
+      "rtf": 0.0828,
+      "peak": 0.27706,
+      "misses": 0,
+      "pages": 19,
+      "digest": "08f11b843c77f758ff60aa494540824524a7b67240ac8b43b880f15decacb2f7",
+      "wav": "3df22543219e41516a3d3f50848e78b7b6d8ab3ced97aaabc4f5a8ac05a92c1d"
+    },
+    {
+      "mode": "parallel",
+      "language": "en",
+      "kernel": "python",
+      "starts": 2,
+      "workers": 3,
+      "prepare": 0.003,
+      "seconds": 1.112,
+      "rtf": 0.0556,
+      "peak": 0.3201,
+      "misses": 0,
+      "pages": 10,
+      "digest": "21ebfa39ae347825c93eea5f14a7a0bfd59ec330437e291211d3359d212ed704",
+      "wav": "ac267eb34689fd0768e140a065583ae8cbbb58e3de0e74a8cf01c67f2deb22cb"
+    },
+    {
+      "mode": "parallel",
+      "language": "de",
+      "kernel": "python",
+      "starts": 2,
+      "workers": 3,
+      "prepare": 0.002,
+      "seconds": 1.106,
+      "rtf": 0.0553,
+      "peak": 0.27706,
+      "misses": 0,
+      "pages": 19,
+      "digest": "08f11b843c77f758ff60aa494540824524a7b67240ac8b43b880f15decacb2f7",
+      "wav": "3df22543219e41516a3d3f50848e78b7b6d8ab3ced97aaabc4f5a8ac05a92c1d"
+    }
+  ],
+  "synthesisAndReplay": [
+    {
+      "mode": "single",
+      "language": "en",
+      "kernel": "cython",
+      "starts": 2,
+      "workers": 1,
+      "prepare": 7.298,
+      "seconds": 1.73,
+      "rtf": 0.0865,
+      "peak": 0.3201,
+      "misses": 0,
+      "pages": 10,
+      "digest": "21ebfa39ae347825c93eea5f14a7a0bfd59ec330437e291211d3359d212ed704",
+      "wav": "ac267eb34689fd0768e140a065583ae8cbbb58e3de0e74a8cf01c67f2deb22cb"
+    },
+    {
+      "mode": "single",
+      "language": "de",
+      "kernel": "cython",
+      "starts": 2,
+      "workers": 1,
+      "prepare": 6.802,
+      "seconds": 1.711,
+      "rtf": 0.0855,
+      "peak": 0.27706,
+      "misses": 0,
+      "pages": 19,
+      "digest": "08f11b843c77f758ff60aa494540824524a7b67240ac8b43b880f15decacb2f7",
+      "wav": "3df22543219e41516a3d3f50848e78b7b6d8ab3ced97aaabc4f5a8ac05a92c1d"
+    },
+    {
+      "mode": "parallel",
+      "language": "en",
+      "kernel": "cython",
+      "starts": 2,
+      "workers": 3,
+      "prepare": 0.001,
+      "seconds": 1.219,
+      "rtf": 0.0609,
+      "peak": 0.3201,
+      "misses": 0,
+      "pages": 10,
+      "digest": "21ebfa39ae347825c93eea5f14a7a0bfd59ec330437e291211d3359d212ed704",
+      "wav": "ac267eb34689fd0768e140a065583ae8cbbb58e3de0e74a8cf01c67f2deb22cb"
+    },
+    {
+      "mode": "parallel",
+      "language": "de",
+      "kernel": "cython",
+      "starts": 2,
+      "workers": 3,
+      "prepare": 0.001,
+      "seconds": 1.185,
+      "rtf": 0.0593,
+      "peak": 0.27706,
+      "misses": 0,
+      "pages": 19,
+      "digest": "08f11b843c77f758ff60aa494540824524a7b67240ac8b43b880f15decacb2f7",
+      "wav": "3df22543219e41516a3d3f50848e78b7b6d8ab3ced97aaabc4f5a8ac05a92c1d"
+    }
+  ],
+  "longPassage": [
+    {
+      "mode": "single",
+      "kernel": "cython",
+      "seconds": 80,
+      "elapsed": 6.936221752985148,
+      "starts": 8,
+      "cuts": 8,
+      "pages": 76,
+      "resident": 32,
+      "misses": 0,
+      "errors": 0,
+      "sha256": "de8e7ecb92a617072173b136c60bd83ea82c8f9832d02577746d63b6c0709a47"
+    },
+    {
+      "mode": "parallel",
+      "kernel": "cython",
+      "seconds": 80,
+      "elapsed": 5.022554294002475,
+      "starts": 8,
+      "cuts": 8,
+      "pages": 76,
+      "resident": 32,
+      "misses": 0,
+      "errors": 0,
+      "sha256": "de8e7ecb92a617072173b136c60bd83ea82c8f9832d02577746d63b6c0709a47"
+    }
+  ],
+  "clockMacSingle": [
+    {
+      "mode": "single",
+      "kernel": "python",
+      "rate": 44100,
+      "block": 32,
+      "count": 100,
+      "maxError": 32,
+      "peak": 0.16971856355667114
+    },
+    {
+      "mode": "single",
+      "kernel": "python",
+      "rate": 48000,
+      "block": 32,
+      "count": 100,
+      "maxError": 24,
+      "peak": 0.16973210871219635
+    },
+    {
+      "mode": "single",
+      "kernel": "python",
+      "rate": 44100,
+      "block": 1,
+      "count": 100,
+      "maxError": 1,
+      "peak": 0.16971856355667114
+    },
+    {
+      "mode": "single",
+      "kernel": "python",
+      "rate": 48000,
+      "block": 1,
+      "count": 100,
+      "maxError": 0,
+      "peak": 0.16973210871219635
+    }
+  ],
+  "clockMacParallel": [
+    {
+      "mode": "parallel",
+      "kernel": "python",
+      "rate": 44100,
+      "block": 32,
+      "count": 100,
+      "maxError": 32,
+      "peak": 0.16971856355667114
+    },
+    {
+      "mode": "parallel",
+      "kernel": "python",
+      "rate": 48000,
+      "block": 32,
+      "count": 100,
+      "maxError": 24,
+      "peak": 0.16973210871219635
+    },
+    {
+      "mode": "parallel",
+      "kernel": "python",
+      "rate": 44100,
+      "block": 1,
+      "count": 100,
+      "maxError": 1,
+      "peak": 0.16971856355667114
+    },
+    {
+      "mode": "parallel",
+      "kernel": "python",
+      "rate": 48000,
+      "block": 1,
+      "count": 100,
+      "maxError": 0,
+      "peak": 0.16973210871219635
+    }
+  ],
+  "clockDocker": [
+    {
+      "mode": "single",
+      "kernel": "cython",
+      "rate": 44100,
+      "block": 32,
+      "count": 100,
+      "maxError": 32,
+      "peak": 0.16971856355667114
+    },
+    {
+      "mode": "single",
+      "kernel": "cython",
+      "rate": 48000,
+      "block": 32,
+      "count": 100,
+      "maxError": 24,
+      "peak": 0.16973210871219635
+    },
+    {
+      "mode": "single",
+      "kernel": "cython",
+      "rate": 44100,
+      "block": 1,
+      "count": 100,
+      "maxError": 1,
+      "peak": 0.16971856355667114
+    },
+    {
+      "mode": "single",
+      "kernel": "cython",
+      "rate": 48000,
+      "block": 1,
+      "count": 100,
+      "maxError": 0,
+      "peak": 0.16973210871219635
+    },
+    {
+      "mode": "parallel",
+      "kernel": "cython",
+      "rate": 44100,
+      "block": 32,
+      "count": 100,
+      "maxError": 32,
+      "peak": 0.16971856355667114
+    },
+    {
+      "mode": "parallel",
+      "kernel": "cython",
+      "rate": 48000,
+      "block": 32,
+      "count": 100,
+      "maxError": 24,
+      "peak": 0.16973210871219635
+    },
+    {
+      "mode": "parallel",
+      "kernel": "cython",
+      "rate": 44100,
+      "block": 1,
+      "count": 100,
+      "maxError": 1,
+      "peak": 0.16971856355667114
+    },
+    {
+      "mode": "parallel",
+      "kernel": "cython",
+      "rate": 48000,
+      "block": 1,
+      "count": 100,
+      "maxError": 0,
+      "peak": 0.16973210871219635
+    }
+  ],
+  "longPassageRepeat": [
+    {
+      "mode": "single",
+      "kernel": "cython",
+      "seconds": 80,
+      "elapsed": 7.667841087008128,
+      "starts": 8,
+      "cuts": 8,
+      "pages": 76,
+      "resident": 32,
+      "misses": 0,
+      "errors": 0,
+      "sha256": "18bb11c87d5b1548d848ec4566ef719db259b1c1017b9592e48059f1288e68f8"
+    },
+    {
+      "mode": "parallel",
+      "kernel": "cython",
+      "seconds": 80,
+      "elapsed": 7.0359167529968545,
+      "starts": 8,
+      "cuts": 8,
+      "pages": 76,
+      "resident": 32,
+      "misses": 0,
+      "errors": 0,
+      "sha256": "18bb11c87d5b1548d848ec4566ef719db259b1c1017b9592e48059f1288e68f8"
+    }
+  ],
+  "browserClockSession": [
+    {
+      "status": {
+        "state": "ready",
+        "misses": 0,
+        "previous": false,
+        "errors": 0,
+        "takes": 1,
+        "completed": 1,
+        "total": 1,
+        "selections": [
+          {
+            "inputKey": "1579c5f5e8b3d9e2290852e2b7fbd285fd334c68e2557cdf506da6502822a10a",
+            "digest": "ea9cf920e93262e44375aaad647066ef06c391b5946963b5410d2ec16c4a799b"
+          }
+        ]
+      },
+      "language": "en",
+      "frames": 481280,
+      "peak": 0.22452857
+    },
+    {
+      "status": {
+        "state": "ready",
+        "misses": 0,
+        "previous": false,
+        "errors": 0,
+        "takes": 2,
+        "completed": 1,
+        "total": 1,
+        "selections": [
+          {
+            "inputKey": "a935e3d4e47737f8e3c2bb3293ca09c15944a38f0d180f952de54b3c303800b0",
+            "digest": "d735552a7126baa0515775276e7ea53b1f1028a0c98f56671157097ab4831d69"
+          }
+        ]
+      },
+      "language": "de",
+      "frames": 481280,
+      "peak": 0.22913647
+    }
+  ]
+}

@@ -1,0 +1,23 @@
+{
+  "harmony": {
+    "version": 1,
+    "method": "diatonic",
+    "parts": [
+      {"interval": 0, "levelDb": 0},
+      {"interval": 2, "levelDb": -3},
+      {"interval": -2, "levelDb": -3}
+    ]
+  },
+  "layouts": [
+    {"count": 3, "voices": 3, "rows": ["0", "1", "2"], "passes": [3,3,3]},
+    {"count": 10, "voices": 1, "rows": ["0000", "000", "000"], "passes": [3,10,10]},
+    {"count": 12, "voices": 3, "rows": ["0120", "1201", "2012"], "passes": [9,12,12]},
+    {"count": 12, "voices": 3, "dedicated": [2,null,null], "rows": ["2222", "1021", "0120"], "passes": [7,12,12]},
+    {"count": 16, "voices": 3, "dedicated": [2,0,2], "rows": ["222222", "00000", "22222"], "passes": [3,12,16]}
+  ],
+  "pitches": [
+    [60, "ionian", 2, 64], [62, "ionian", 2, 65], [64, "ionian", 2, 67],
+    [60, "aeolian", 2, 63], [71, "ionian", 2, 74], [60, "ionian", -2, 57],
+    [61, "ionian", 2, 65], [127, "ionian", 2, 131]
+  ]
+}

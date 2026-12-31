@@ -1,0 +1,26 @@
+name: singer-backing
+x-backing: &backing
+  image: visualcsound-browser-clock:local
+  init: true
+  cpus: 4
+  mem_limit: 6g
+  shm_size: 256m
+  command: .venv/bin/python -u /proof/backing.py
+  volumes:
+    - .:/proof:ro
+    - ../../output/singer-phase0:/results:ro
+services:
+  single:
+    <<: *backing
+    ports: ["127.0.0.1:18871:8000"]
+    environment:
+      PYTHONPATH: /app
+      RENDERER: single
+      VISUALCSOUND_SEQUENCER_IMPLEMENTATION: python
+  parallel:
+    <<: *backing
+    ports: ["127.0.0.1:18872:8000"]
+    environment:
+      PYTHONPATH: /app
+      RENDERER: parallel
+      VISUALCSOUND_SEQUENCER_IMPLEMENTATION: cython

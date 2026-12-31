@@ -13,8 +13,11 @@ export type LivePatternNames = {
   definitions: { pattern: PatternDefinition; label: string; physicalPad?: number }[];
 };
 
-export function livePatternNames(lane: ClipLane): LivePatternNames {
-  const patterns = lane.definitions.filter(d => d.kind === "pattern");
+export function livePatternNames(lane: ClipLane, playback?: ClipLane): LivePatternNames {
+  // A staged cleanup compacts runtime slots. Keep only surviving saved patterns,
+  // never expose temporary editor variations as launcher buttons.
+  const present = playback && playback !== lane ? new Set(playback.definitions.map(d => d.id)) : null;
+  const patterns = lane.definitions.filter(d => d.kind === "pattern").filter(d => !present || present.has(d.id));
   // A numbered pattern can take its clip's title if the clip contains just this
   // pattern and every use gives it the same title.
   const titles = new Map<string, string | null>();

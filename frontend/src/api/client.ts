@@ -150,15 +150,15 @@ export const api = {
   listOpcodes: () => request<OpcodeSpec[]>("/opcodes"),
   exportPatchBundle: (payload: Record<string, unknown>) =>
     requestBlob("/bundles/export/patch", { method: "POST", body: nativeJsonBlob(payload) }),
-  exportPerformanceBundle: (payload: Record<string, unknown>) =>
-    requestBlob("/bundles/export/performance", { method: "POST", body: nativeJsonBlob(payload) }),
-  exportProject: (id: string) => requestBlob(`/bundles/export/project/${encodeURIComponent(id)}`),
+  exportPerformanceBundle: (payload: Record<string, unknown>, editable = false) =>
+    requestBlob("/bundles/export/performance" + (editable ? "?editable_only=true" : ""), { method: "POST", body: nativeJsonBlob(payload) }),
+  projectVocals: (id: string) => request<{bytes:number; voices:string[]}>(`/bundles/export/project/${encodeURIComponent(id)}/vocals`),
+  exportProject: (id: string, editable = false) => requestBlob(`/bundles/export/project/${encodeURIComponent(id)}` + (editable ? "?editable_only=true" : "")),
   importProject: (file: File, folder: string, token?: string) =>
     request<{ id: string; name: string; folder: string }>(`/bundles/import/project?folder=${encodeURIComponent(folder)}`, {
       method: "POST", headers: token ? { "X-Import-Token": token } : { "Content-Type": "application/zip" }, body: token ? undefined : file
     }),
-  exportPerformanceCsdBundle: (payload: Record<string, unknown>) =>
-    requestBlob("/bundles/export/performance-csd", { method: "POST", body: JSON.stringify(payload) }),
+  exportPerformanceCsdBundle: exportCsd,
   stageImport: (file: File) => request<{ token: string; preview: unknown }>("/bundles/import/stage", {
     method: "POST", headers: { "Content-Type": "application/octet-stream" }, body: file
   }),
@@ -351,4 +351,34 @@ export function wsBaseUrl(): string {
   }
 
   return "ws://localhost:8000";
+}
+
+// Serialize once. Edits made during preparation cannot change the download.
+async function exportCsd(payload: Record<string, unknown>, signal?: AbortSignal) {
+  const path = "/bundles/export/performance-csd";
+  const init = { method: "POST", body: JSON.stringify(payload) };
+  try {
+    return await requestBlob(path, { ...init, signal });
+  } catch (error) {
+    if (!isApiError(error) || error.status !== 409) throw error;
+  }
+  signal?.throwIfAborted();
+  const owner = {
+    "X-Render-Client": Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, "0")).join("")
+  };
+  const job = await request<{ id: string; token: string }>(path + "/prepare", { ...init, headers: owner });
+  const url = "/render-jobs/" + job.id;
+  const headers = { ...owner, "X-Render-Job": job.id, "X-Render-Token": job.token };
+  try {
+    for (;;) {
+      signal?.throwIfAborted();
+      const state = await request<{ status: string; error?: string }>(url, { headers, signal, cache: "no-store" });
+      if (state.status === "completed") return await requestBlob(path, { ...init, headers, signal });
+      if (["failed", "cancelled"].includes(state.status)) throw new Error(state.error ?? state.status);
+      await new Promise((resolve) => setTimeout(resolve, 400));
+    }
+  } catch (error) {
+    await request(url, { method: "DELETE", headers }).catch(() => undefined);
+    throw error;
+  }
 }

@@ -76,12 +76,17 @@ MODE_INTERVALS = {
 
 
 def transpose_pitch(pitch: int, root: str, mode: str, pair: tuple[int, int]) -> int | None:
+    result = transposed_note_number(pitch, root, mode, pair)
+    return result if 0 <= result <= 127 else None
+
+
+def transposed_note_number(pitch: int, root: str, mode: str, pair: tuple[int, int]) -> int:
+    """Unbounded result for diagnostics before applying the caller's MIDI range policy."""
     r, intervals = ROOT_PITCH_CLASS[root], MODE_INTERVALS[mode]
     octave, pc = divmod(pitch - r, 12)
     degree = bisect_right(intervals, pc) - 1
     target_octave, target_degree = divmod(7 * octave + degree + pair[0], 7)
-    result = r + 12 * target_octave + intervals[target_degree] + pc - intervals[degree] + pair[1]
-    return result if 0 <= result <= 127 else None
+    return r + 12 * target_octave + intervals[target_degree] + pc - intervals[degree] + pair[1]
 
 
 def effective_plan(plans):

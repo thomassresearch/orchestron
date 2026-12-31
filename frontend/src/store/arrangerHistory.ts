@@ -1,3 +1,4 @@
+import { singerHistory } from "../lib/singer";
 import { validateScoreTracks } from "../lib/scoreSequencer";
 import type { StoreApi } from "zustand";
 import type { PadLoopPatternState, SequencerState } from "../types";
@@ -161,7 +162,10 @@ export function readArrangerHistory(raw: unknown, state: SequencerState): { arra
     for (let i = history.cursor - 1; i >= 0; i--) previous = replay(previous, history.entries[i], false);
     for (let i = history.cursor; i < history.entries.length; i++) future = replay(future, history.entries[i], true);
     return { arrangerHistory: structuredClone(history), arrangerHistoryNotice: false };
-  } catch { return { arrangerHistory: emptyArrangerHistory(), arrangerHistoryNotice: true }; }
+  } catch (error) {
+    if (singerHistory(raw)) throw error;
+    return { arrangerHistory: emptyArrangerHistory(), arrangerHistoryNotice: true };
+  }
 }
 
 export function createArrangerHistoryActions(set: StoreApi<AppStore>["setState"], get: () => AppStore): Pick<AppStore, "commitArrangerEdit" | "undoArranger" | "redoArranger" | "goToArrangerHistory"> {

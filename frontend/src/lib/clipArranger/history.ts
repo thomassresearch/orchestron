@@ -1,3 +1,4 @@
+import { singerHistory } from "../singer";
 import type { SequencerInstrumentBinding, SequencerState } from "../../types";
 import { alignInstrumentLaneChannels, applyLaneDevice, type LaneDeviceChange } from "./instrumentLanes";
 import { applyDeletedDevices } from "./instrumentDeletion";
@@ -36,6 +37,11 @@ function child(value: unknown, key: string | number, allowMissing = false): unkn
 
 function applyEntry(model: ClipArrangement, entry: ClipHistoryEntry, forward: boolean): ClipArrangement {
   const next = clone(model);
+  applyChanges(next, entry, forward);
+  return next;
+}
+
+function applyChanges(next: ClipArrangement, entry: ClipHistoryEntry, forward: boolean) {
   for (const change of forward ? entry.changes : [...entry.changes].reverse()) {
     if (!Array.isArray(change.path) || !change.path.length || change.path.length > 64) conflict();
     const expected = forward ? change.before : change.after, replacement = forward ? change.after : change.before;
@@ -60,7 +66,19 @@ function applyEntry(model: ClipArrangement, entry: ClipHistoryEntry, forward: bo
       }
     } else conflict();
   }
-  return next;
+}
+
+/** Visit only committed ancestors, without undoing a gesture or allocating a song per revision. */
+export function* previousScoreVocals(history: ClipHistory | undefined, laneId: string, patternId: string) {
+  if (!history?.basis) return;
+  const model = clone(history.basis);
+  for (let i = history.cursor - 1; i >= 0; i--) {
+    applyChanges(model, history.entries[i], false);
+    const pattern = model.lanes.find(l => l.id === laneId)?.definitions.find(d => d.id === patternId);
+    if (pattern?.kind !== "pattern" || pattern.source !== "score") return;
+    // The next reverse delta mutates this private copy. Never expose mutable history to the editor.
+    if (pattern.payload.vocals) yield clone(pattern.payload.vocals);
+  }
 }
 
 export function recordClipEdit(history: ClipHistory, before: ClipArrangement, after: ClipArrangement, label: string, timings: LaneTiming = {}, deviceChange?: LaneDeviceChange): ClipHistory {
@@ -91,7 +109,10 @@ export function readClipHistory(value: unknown, model: ClipArrangement, timings:
   validateRack?: (rack: import("./instrumentDeletion").DeletedRack, ownerId: string) => void): ClipHistory {
   try {
     if (!object(value) || value.version !== 1 && value.version !== 2 || !Array.isArray(value.entries) || value.entries.length > 25 ||
-        !Number.isInteger(value.cursor) || Number(value.cursor) < 0 || Number(value.cursor) > value.entries.length) return emptyClipHistory();
+        !Number.isInteger(value.cursor) || Number(value.cursor) < 0 || Number(value.cursor) > value.entries.length) {
+      if (singerHistory(value)) conflict();
+      return emptyClipHistory();
+    }
     if (!value.entries.length) return emptyClipHistory();
     const validate = (snapshot: ClipArrangement, expected = model.lanes, deviceTimings = timings) => {
       validateArrangement(snapshot, deviceTimings);
@@ -186,7 +207,10 @@ export function readClipHistory(value: unknown, model: ClipArrangement, timings:
       }
     }
     return history;
-  } catch { return emptyClipHistory(); }
+  } catch (error) {
+    if (singerHistory(value)) throw error;
+    return emptyClipHistory();
+  }
 }
 
 function materialDevices(state: SequencerState, edit: NonNullable<ClipHistoryEntry["material"]>, forward: boolean) {

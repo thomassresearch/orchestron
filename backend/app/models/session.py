@@ -17,7 +17,7 @@ from enum import StrEnum
 from typing import Annotated, Any
 from typing import Literal
 
-from pydantic import BaseModel, Field, PrivateAttr, model_validator
+from pydantic import BaseModel, Field, PrivateAttr, model_validator, field_validator
 
 _PAUSE_BEAT_COUNTS: tuple[int, ...] = (1, 2, 4, 8, 16, 32)
 _PAUSE_TOKENS: tuple[int, ...] = tuple(-beat_count for beat_count in _PAUSE_BEAT_COUNTS)
@@ -104,6 +104,14 @@ class SessionEffectRoute(BaseModel):
 
 
 class SessionInstrumentAssignment(BaseModel):
+    singer: dict | None = Field(default=None, exclude_if=lambda value: value is None)
+
+    @field_validator("singer")
+    @classmethod
+    def validate_singer(cls, value):
+        from backend.app.models.singer import singer_config
+        return singer_config(value) if value is not None else None
+
     controller_midi_channel: ControllerMidiChannel = Field(default="auto", exclude_if=lambda value: value == "auto")
     _automatic_channel: int = PrivateAttr(default=16)
 
@@ -193,6 +201,7 @@ class RendererDiagnostics(BaseModel):
     published_sample: int = 0
     effective_cpus: float | None = None
     capacity_known: bool | None = None
+    capacity_error: str | None = None
     render_requests: int = 0
     slow_requests: int = 0
     max_render_audio_ratio: float = 0.
@@ -464,6 +473,7 @@ class SessionSequencerTimingConfig(BaseModel):
 
 
 class SessionSequencerPadConfig(BaseModel):
+    pattern_id: str | None = Field(default=None, min_length=1, max_length=256, exclude_if=lambda value: value is None)
     pad_index: int = Field(ge=0, lt=MAX_RUNTIME_CLIP_PADS)
     length_beats: SequencerPadLengthBeats | None = None
     scale_root: SequencerScaleRoot | None = None
@@ -590,6 +600,9 @@ class SessionScoreNoteConfig(BaseModel):
 
 
 class SessionScorePadConfig(BaseModel):
+    pattern_id: str | None = Field(default=None, min_length=1, max_length=256, exclude_if=lambda value: value is None)
+    pattern_name: str | None = Field(default=None, max_length=256, exclude_if=lambda value: value is None)
+    vocals: dict | None = Field(default=None, exclude_if=lambda value: value is None)
     pad_index: int = Field(ge=0, lt=MAX_RUNTIME_CLIP_PADS)
     length_beats: int = Field(default=16, ge=1, le=8192, strict=True)
     scale_root: SequencerScaleRoot | None = None
@@ -599,12 +612,16 @@ class SessionScorePadConfig(BaseModel):
 
     @model_validator(mode="after")
     def unique_notes(self):
+        if self.vocals is not None:
+            from backend.app.models.singer import vocals
+            vocals(self.vocals, [{"id": note.id} for note in self.notes])
         if len({note.id for note in self.notes}) != len(self.notes):
             raise ValueError("Score note IDs must be unique within a pad.")
         return self
 
 
 class SessionScoreSequencerTrackConfig(SessionSequencerTrackConfig):
+    track_name: str | None = Field(default=None, max_length=256, exclude_if=lambda value: value is None)
     timing: SessionSequencerTimingConfig = Field(default_factory=lambda: SessionSequencerTimingConfig(beat_unit="meter"))
     length_beats: int = Field(default=16, ge=1, le=8192, strict=True)
     gate_ratio: float = 1.0
@@ -857,6 +874,14 @@ class BrowserClockLaneOutputRequest(SessionLaneOutputRequest):
 
 
 class SessionSequencerConfigRequest(BaseModel):
+    singer_takes: dict | None = Field(default=None, exclude_if=lambda value: value is None)
+
+    @field_validator("singer_takes")
+    @classmethod
+    def validate_singer_takes(cls, value):
+        from backend.app.models.singer import take_manifest
+        return take_manifest(value) if value is not None else None
+
     expected_generation: int | None = Field(default=None, ge=0)
     lane_output: SessionLaneOutputRequest | None = None
     timing: SessionSequencerTimingConfig = Field(default_factory=SessionSequencerTimingConfig)
@@ -1070,6 +1095,7 @@ class ArpeggiatorConfigurationResult(BaseModel):
 
 
 class SessionSequencerStatus(BaseModel):
+    singer_playback: dict | None = Field(default=None, exclude_if=lambda value: value is None)
     configuration_generation: int = 0
     source_transport_revision: int = Field(default=0, ge=0)
     lane_output: dict[str, Any] = Field(default_factory=dict)

@@ -1,6 +1,6 @@
 # Roland TR808
 
-**Navigation:** [Up](categories/drums.md) | [Previous](distorted_bd.md) | [Next](world_drumkit.md) | [Instruments A–Z](instrument_index.md)
+**Navigation:** [Up](categories/drums.md) | [Previous](tabla.md) | [Next](world_drumkit.md) | [Instruments A–Z](instrument_index.md)
 
 Build a drum groove with the included TR-808 SoundFont. Start with the General MIDI kick on 36, snare on 38 and closed hi-hat on 42. Try 46 for the open hat.
 
@@ -18,4 +18,4 @@ Csound’s `sfload` opens the bundled drum bank. The MIDI note selects the drum 
 
 See the [SoundFont nodes](../instrument_design/supported_opcodes.md#soundfont) in the Opcode and Building Block Reference.
 
-**Navigation:** [Up](categories/drums.md) | [Previous](distorted_bd.md) | [Next](world_drumkit.md) | [Instruments A–Z](instrument_index.md)
+**Navigation:** [Up](categories/drums.md) | [Previous](tabla.md) | [Next](world_drumkit.md) | [Instruments A–Z](instrument_index.md)

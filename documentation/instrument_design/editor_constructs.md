@@ -1,6 +1,6 @@
 # Editor Constructs
 
-**Navigation:** [Up](instrument_design.md) | [Previous](sample_player_node.md) | [Next](gen_table_editor.md)
+**Navigation:** [Up](instrument_design.md) | [Previous](singer_node.md) | [Next](gen_table_editor.md)
 
 Use an editor construct to describe a table or organize a graph. Orchestron turns the choices you make in the editor into Csound table definitions or conditional statements.
 
@@ -15,4 +15,4 @@ Use an editor construct to describe a table or organize a graph. Orchestron turn
 
 For a synthesizer or processor with its own signal inputs and outputs, browse [Orchestron Virtual Opcodes](orchestron_nodes.md).
 
-**Navigation:** [Up](instrument_design.md) | [Previous](sample_player_node.md) | [Next](gen_table_editor.md)
+**Navigation:** [Up](instrument_design.md) | [Previous](singer_node.md) | [Next](gen_table_editor.md)

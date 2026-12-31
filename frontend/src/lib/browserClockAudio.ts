@@ -1,3 +1,4 @@
+import { withSingerProgress } from "./singerWait";
 import { pcmRingCapacity } from "../audio/browserClockShared";
 import { withLaneOutput } from "./laneOutput";
 import type { LiveInputAction } from "../audio/browserPlaybackPolicy";
@@ -249,11 +250,15 @@ export class BrowserClockAudioClient {
     });
   }
 
-  async deviceTransport(sessionId: string, payload: import("../types").SessionDeviceTransportRequest): Promise<SessionSequencerStatus> {
+  async deviceTransport(
+    sessionId: string,
+    payload: import("../types").SessionDeviceTransportRequest,
+    current?: () => boolean
+  ): Promise<SessionSequencerStatus> {
     return this.sendSequencerRequest(sessionId, {
       ...payload, type: "device_transport", request_id: nextRequestId(),
       ...(payload.config ? { config: withLaneOutput(payload.config) } : {})
-    });
+    }, current);
   }
 
   async rewindSequencer(sessionId: string): Promise<SessionSequencerStatus> {
@@ -289,16 +294,25 @@ export class BrowserClockAudioClient {
 
   private async sendSequencerRequest(
     sessionId: string,
-    request: BrowserClockWorkerSequencerRequest
+    request: BrowserClockWorkerSequencerRequest,
+    current: () => boolean = () => true
   ): Promise<SessionSequencerStatus> {
     await this.connect(sessionId);
-    return new Promise<SessionSequencerStatus>((resolve, reject) => {
-      const timeoutId = window.setTimeout(() => {
-        this.pendingSequencerRequests.delete(request.request_id);
-        reject(new Error("Timed out waiting for browser-clock sequencer response."));
-      }, SEQUENCER_REQUEST_TIMEOUT_MS);
+    const expired = () => {
+      const pending = this.pendingSequencerRequests.get(request.request_id);
+      this.pendingSequencerRequests.delete(request.request_id);
+      pending?.reject(new Error("Timed out waiting for browser-clock sequencer response."));
+    };
+    const response = new Promise<SessionSequencerStatus>((resolve, reject) => {
+      const timeoutId = window.setTimeout(expired, SEQUENCER_REQUEST_TIMEOUT_MS);
       this.pendingSequencerRequests.set(request.request_id, { resolve, reject, timeoutId, notify: request.type !== "device_transport" });
       this.postWorker({ type: "sequencer_request", request });
+    });
+    return withSingerProgress(sessionId, "config" in request ? request.config : undefined, response, current, () => {
+      const pending = this.pendingSequencerRequests.get(request.request_id);
+      if (!pending) return;
+      window.clearTimeout(pending.timeoutId);
+      pending.timeoutId = window.setTimeout(expired, SEQUENCER_REQUEST_TIMEOUT_MS);
     });
   }
 

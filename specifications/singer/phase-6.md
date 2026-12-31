@@ -1,0 +1,32 @@
+# Phase 6 · Portable Singer projects and renders
+
+[Plan](implementation-plan.md#phase-6--make-projects-and-renders-portable) · [Transfer instructions](../../documentation/performance/performance_import_export.md#transfer-singer-vocals) · [Measurements](phase-6-results.json) · [Regression tests](../../backend/tests/test_singer_exports.py)
+
+## Mac verification
+
+On 19 December 2026 the isolated Docker Desktop app prepared two Hybrid choirs using **Vocal: CHiAKi (DiffSinger) v1.8.1** on CPU. [Voice terms](https://chiaki.ch/en/character/chiaki#chiaki-terms) and credit travel with the profile in the native index and in the CSD README. No voicebank or renderer is distributed with these files.
+
+Both performances used 20 beats at 120 BPM with a stereo route through Master. Each native file was staged and committed to a fresh local installation on arm64 macOS 15.8.3 with a different patch ID, a new database, empty asset storage and no installed bank. With the Singer container stopped, the saved-only preview returned the selected take. Changing the first word invalidated the selection for that phrase. Both edited drafts saved successfully.
+
+| Score | Singers | Native ZIP bytes | Selected frames | Shipped dry frames | 48 kHz mix peak | Maximum sample difference |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| English | 16 | 3,520,030 | 480,069 | 475,358 | 0.214274 | 0 |
+| German | 8 | 3,221,244 | 439,389 | 435,235 | 0.212875 | 0 |
+
+- Each Score was exported in SCORE and MIDI mode with both the flat and `assets/` layouts. Two additional English downloads came from the browser, including SCORE with branch removal. Each of the ten extracted packages was moved to a different directory and rendered with standalone Csound 6.18, double precision. All ten matched the corresponding Orchestron 48 kHz audio job exactly, including ramps. The comparison used the interleaved float samples without normalization, trimming or time alignment. The [results](phase-6-results.json) include the input keys, dry and output digests, file sizes and onset measurements.
+- Each render lasted 12 seconds including the two-second tail. The 48 kHz jobs produced 576,000 frames and the 44.1 kHz jobs produced 529,200. The latter were checked for duration, finite output, onset and level. They use Csound's rate conversion from the canonical 48 kHz slices.
+- After removing the selected audio from a separate German solo request, direct CSD download required preparation. With the renderer running, one worker was cancelled during preparation and reported cancelled after 2.35 seconds from launch. A fresh job completed in 9.27 seconds. Changing the requested layout returned 409. The original snapshot downloaded once and the consumed handle returned 404.
+- The deterministic fixture tests cover corruption, quota refusal, database rollback, checkpoint-only takes, silence, repeats, transposition and cuts. A shared-channel test changed the exchange melody to the Sample Player's trigger pitch and verified identical audio. Another test rendered Singer, Sample Player, GEN01, a generated SoundFont, waveguide UDOs and a DX7 cartridge together in both modes. Csound on this Mac resolved a string GEN01 argument as `soundin.0` in this combination. Numeric filecodes now share one namespace.
+
+## Transfer and export contracts
+
+1. [Native bundles](../../backend/app/services/singer_bundle.py) retain the performance envelope and v41 config. The selected files live under `singer/<PCM digest>.wav`. The v1 `singer/index.json` maps each musical key and take digest to timing, WAV checksum, alignment, recipe and voice information. A [project archive](../../backend/app/services/project_archive.py) with take files uses v2. Working copies and checkpoints share identical audio. Archives without rendered takes retain v1. Staging verifies references and files before publishing. The import transaction removes newly published files on failure. Patch remapping preserves rack and note IDs.
+2. Native and history endpoints accept `editable_only=true` to omit all selected recordings from the exported copy. The browser estimates uncompressed audio bytes and lists pinned banks. Other assets and the source project stay intact. Song Materials with sound verify and retain referenced takes on capture and placement. Music-only transfer keeps vocal notation. Musical keys include tempo and transposition.
+3. [Offline capture](../../backend/app/services/singer_export.py) observes active Score pads at transport boundaries and groups contiguous spans. Only overlapping phrases require synthesis. A take is checked against its manifest, profile, frame geometry and member count. Each permitted stereo slice gets a single pair of 2 ms edge ramps and is deduplicated by PCM digest. Finite score events read the slices at unit speed from offset zero. The instrument graph, width, gain, routing, automation and effect tails stay in Csound.
+4. The direct CSD endpoint works with verified takes and returns 409 for missing preparation. The browser submits its frozen body to `POST /api/bundles/export/performance-csd/prepare` with `X-Render-Client`. Poll or DELETE the returned job through `/api/render-jobs/{id}` with `X-Render-Token`. To consume it, repeat the original CSD POST with the same client, token and `X-Render-Job`. The worker produces the archive under the existing render lease. The finished handle expires after at most five minutes. Audio downloads cannot retrieve CSD jobs. The Performance Creator retains selections through the native API. A direct CSD caller must prepare missing vocals or use the job flow.
+
+## Repeat the checks
+
+Run `.venv/bin/python -m pytest -q backend/tests/test_singer_exports.py backend/tests/test_project_archive.py` with Csound and FFmpeg installed. For real voices, use the [isolated stack](phase-5.md), the [choir performance builder](../../backend/tools/singer_choir_performance.py) and the [English and German Scores](../../backend/tools/singer_playback_qualification.py). Prepare the parts, save, export and move the native ZIPs. Import into a clean installation, stop the renderer, and use the package README command from each extracted folder. Compare with a 32-bit float WAV export at 48 kHz with normalization off.
+
+This check used one physical Mac and independent application stores. It did not test a second hardware platform. Buffering defaults are unchanged. Phase 7 remains pending.

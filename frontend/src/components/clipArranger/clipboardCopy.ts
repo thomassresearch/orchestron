@@ -1,5 +1,6 @@
 export const clipboardCopy = {
   english: {
+    overlap: "Overlap",
     groups: "Clip groups",
     groupLane: "Grouped clips stay on their original tracks.",
     typeMismatch: "Choose a track of the same sequencer type.", scoreTiming: "This track cannot represent the score timing exactly.", occupied: "Another clip occupies this space.", cycle: "The clip extends beyond the track cycle.",
@@ -8,6 +9,7 @@ export const clipboardCopy = {
     track: "Choose a separate compatible destination for each track.", timing: "The beat length or step grid differs.", controller: "The controller mode or target differs.", drums: "A used drum key is missing or ambiguous.",
   },
   german: {
+    overlap: "Überlappung",
     groups: "Clip-Gruppen",
     groupLane: "Gruppierte Clips bleiben auf ihren ursprünglichen Spuren.",
     typeMismatch: "Wähle eine Spur desselben Sequenzertyps.", scoreTiming: "Diese Spur kann das Timing der Partitur nicht exakt abbilden.", occupied: "Hier liegt bereits ein Clip.", cycle: "Der Clip reicht über den Spurzyklus hinaus.",
@@ -16,6 +18,7 @@ export const clipboardCopy = {
     track: "Für jede Spur eine eigene kompatible Zielspur wählen.", timing: "Schlaglänge oder Schrittraster weicht ab.", controller: "Controller-Modus oder Ziel weicht ab.", drums: "Eine verwendete Schlagzeugnote fehlt oder ist mehrdeutig.",
   },
   french: {
+    overlap: "Chevauchement",
     groups: "Groupes de clips",
     groupLane: "Les clips groupés restent sur leurs pistes d’origine.",
     typeMismatch: "Choisissez une piste du même type de séquenceur.", scoreTiming: "Cette piste ne peut pas reproduire exactement le rythme de la partition.", occupied: "Un autre clip occupe cet espace.", cycle: "Le clip dépasse la fin du cycle de la piste.",
@@ -24,6 +27,7 @@ export const clipboardCopy = {
     track: "Choisissez une piste de destination compatible distincte pour chaque piste.", timing: "La durée du temps ou la grille des pas diffère.", controller: "Le mode ou la cible du contrôleur diffère.", drums: "Une note de batterie utilisée est absente ou ambiguë.",
   },
   spanish: {
+    overlap: "Solapamiento",
     groups: "Grupos de clips",
     groupLane: "Los clips agrupados permanecen en sus pistas originales.",
     typeMismatch: "Elige una pista del mismo tipo de secuenciador.", scoreTiming: "Esta pista no puede reproducir con exactitud los tiempos de la partitura.", occupied: "Otro clip ocupa este espacio.", cycle: "El clip sobrepasa el ciclo de la pista.",

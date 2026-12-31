@@ -35,6 +35,7 @@ class RuntimeSession:
     preview_patches: dict = field(default_factory=dict)
     worker: RealtimeRenderer = field(default_factory=create_realtime_renderer)
     renderer_controller: Any = None
+    singer_playback: Any = None
     engine_stats: EngineStatsSampler = field(default_factory=EngineStatsSampler)
     midi_router: Any = None
     sequencer: Any = None

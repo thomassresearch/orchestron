@@ -51,8 +51,8 @@ def capabilities(args, ctx):
             "client": {
                 "version": "0.7.0",
                 "mixerAutomation": {"author": True, "performanceVersion": 38, "ccRange": [0, 119], "defaultChannel": 16},
-                "performanceVersions": list(range(1, 41)),
-                "clipVersions": [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12],
+                "performanceVersions": list(range(1, 42)),
+                "clipVersions": [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13],
                 "namedClipGroups": {"read": True, "author": True, "overlap": True},
                 "linkedPlacements": {"repeat": True, "fill": True, "rangeVariation": True, "independentClips": True},
                 "mutedPlacements": {"read": True, "author": True},

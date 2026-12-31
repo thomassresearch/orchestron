@@ -57,9 +57,11 @@ Trimming hides content. Extending a clip reveals retained placements, then silen
 
 ### Zoom and grid
 
-Zoom anywhere in the track window, including instrument headers. Over the fixed name column, the leftmost visible beat stays in place. Pinch the trackpad or hold **Ctrl** and turn the wheel to zoom. On Windows or Linux, the wheel alone zooms unless the timeline is following playback. The **Zoom** slider keeps the middle of the visible timeline centered.
+Turn the wheel over tracks or instrument headers to scroll vertically. Over the ruler, roll up to zoom in or down to zoom out. Pinch or hold **Ctrl** and turn the wheel to zoom anywhere in the track window. These gestures also work with **Follow playhead** on. The beat under the pointer stays in place. Over the fixed name column, the leftmost visible beat stays in place. The **Zoom** slider keeps the middle of the visible timeline centered.
 
 The ruler and tracks share subdivisions, beats, bars and four-bar accents. Zoom out for longer intervals. Expand a track to see its own meter and speed when its timing differs.
+
+On a Score track connected to **Singer**, each word appears below the notes where its first syllable starts. Zoom in to read words marked with **...**, or hover over the dots to see the text.
 
 ## Select, copy and split clips
 
@@ -78,6 +80,8 @@ Drag on the arranger background to select clips across tracks. You can start in 
 Shift-click another clip header on the same track, then right-click a selected header and choose **Merge clips**. Gaps become rests. For one clip, choose **Split clip…**, drag the scissors or press Left/Right, then choose **Cut** or **Cancel**. Each confirmed edit supports Undo.
 
 Right-click two or more selected windows and choose **Group clips**. Drag the **Clip Group** label to move the group in time. Option/Alt-drag copies it. Drag an individual clip name to move just that member. Use the pencil to rename the group. Right-click its label for **Ungroup clips** or **Copy clips**. Whole-clip pastes preserve complete groups, including between versions. A clip can belong to several named groups. Hover or focus a label to highlight its members. Each outline follows its shared clips. Collapsed automation uses its instrument row. Ruler copies also preserve each group fully inside the selected tracks and time span.
+
+If a group copy is blocked by an overlap, check the named clip and the overlap in master beats. Show hidden **Automation** if needed. Select the clip header to adjust **Length** in the Inspector.
 
 ## Copy and paste sections
 
@@ -98,6 +102,8 @@ Pending edits give the arranger’s edit controls an amber border. **Apply** fil
 New, Load and Import ask before replacing pending work.
 
 ## Patterns and variations
+
+Open **⋮ → Manage patterns** beside the track name. **Uses** includes repeats. Trimmed clips, saved groups and pending edits can protect a pattern even at zero uses. Choose **Unused only**, then **Delete selected** or **Delete all unused**. Confirm and choose **Apply**. **Undo** restores the batch.
 
 Each melodic sequencer gets one vote for the scale and mode of a new pattern. Its vote comes from the most common combination among its distinct patterns used in clips. A sequencer with a tie or no placed patterns skips the vote. If the song has no clear winner, the new pattern starts in C major (Ionian).
 
@@ -164,9 +170,11 @@ Kürzen blendet Inhalte aus. Beim Verlängern werden vorhandene Platzierungen wi
 
 ### Zoom und Raster
 
-Du kannst im gesamten Spurfenster zoomen, auch über Instrumentenköpfen. Über der Namensspalte bleibt der erste sichtbare Schlag an seiner Position. Ziehe zwei Finger auf dem Trackpad auseinander oder zusammen oder drehe bei gedrückter **Strg**-Taste das Mausrad. Unter Windows und Linux genügt das Mausrad allein, solange die Zeitleiste der Wiedergabe nicht folgt. Der Schlag bleibt beim Zoomen unter dem Mauszeiger. Der Zoomregler zoomt um die Mitte des sichtbaren Zeitbereichs.
+Über Spuren und Instrumentenköpfen scrollst du mit dem Mausrad nach oben oder unten. Über dem Zeitlineal zoomst du mit dem Mausrad hinein oder heraus. Im gesamten Spurfenster kannst du mit zwei Fingern auf dem Trackpad oder mit **Strg** und Mausrad zoomen. Das gilt auch bei aktivierter Option **Abspielposition folgen**. Der Schlag unter dem Mauszeiger bleibt an seiner Position, über der Namensspalte der erste sichtbare Schlag. Der Zoomregler zoomt um die Mitte des sichtbaren Zeitbereichs.
 
 Lineal und Spuren teilen Unterteilungen, Schläge, Takte und Viertaktmarken. Beim Herauszoomen werden größere Abstände sichtbar. Eine aufgeklappte Spur mit anderem Takt oder Tempoverhältnis zeigt zusätzlich ihr eigenes Raster.
+
+Auf einer Score-Spur mit **Singer** steht jedes Wort unter den Noten am Einsatz seiner ersten Silbe. Zoome hinein oder bewege den Mauszeiger über **...**, um den Text zu lesen.
 
 ## Clips auswählen, kopieren und teilen
 
@@ -185,6 +193,8 @@ Ziehe auf dem Hintergrund des Arrangers ein Auswahlrechteck über mehrere Spuren
 Klicke mit Umschalt auf einen weiteren Clip-Kopf derselben Spur. Wähle per Rechtsklick **Clips zusammenführen**. Lücken werden zu Pausen. Wähle für einen einzelnen Clip **Clip teilen…**, ziehe die Schere oder verwende die Pfeiltasten und wähle **Teilen** oder **Abbrechen**. Jeder bestätigte Schritt lässt sich rückgängig machen.
 
 Klicke mit der rechten Maustaste auf zwei oder mehr ausgewählte Clips und wähle **Clips gruppieren**. Ziehe die Beschriftung **Clip Group**, um die Gruppe zeitlich zu verschieben. Ziehe sie mit gedrückter Wahl-/Alt-Taste, um die Gruppe zu kopieren. Am eigenen Namen lässt sich ein Clip einzeln verschieben. Der Stift benennt die Gruppe um. Ihr Kontextmenü bietet **Clipgruppe auflösen** und **Clips kopieren**. Vollständig kopierte Gruppen bleiben auch beim Einfügen in andere Versionen erhalten. Ein Clip kann mehreren benannten Gruppen angehören. Zeige auf eine Beschriftung oder fokussiere sie per Tastatur, um die Mitglieder hervorzuheben. Jeder Rahmen folgt den gemeinsam genutzten Clips. Eingeklappte Automationsspuren erscheinen in der Instrumentenzeile. Beim Kopieren eines Zeitbereichs bleiben alle Gruppen erhalten, deren Clips vollständig in den gewählten Spuren und im Zeitbereich liegen.
+
+Falls sich die Gruppe wegen einer Überlappung nicht kopieren lässt, zeigt die Meldung den betroffenen Clip und die Überlappung in Master-Schlägen an. Blende bei Bedarf die **Automation** ein. Wähle den Clipkopf, um die **Länge** im Inspektor anzupassen.
 
 ## Abschnitte kopieren und einfügen
 
@@ -205,6 +215,8 @@ Bei ausstehenden Änderungen erhält die Bearbeitungsleiste im Arranger einen be
 Neu, Laden und Importieren fragen vor dem Ersetzen eines Entwurfs nach.
 
 ## Patterns und Variationen
+
+Öffne neben dem Spurnamen **⋮ → Patterns verwalten**. **Einsätze** zählt auch Wiederholungen. Gekürzte Clips, gespeicherte Gruppen und offene Änderungen können ein Pattern selbst bei null Einsätzen schützen. Wähle **Nur ungenutzte**, dann **Auswahl löschen** oder **Alle ungenutzten löschen**. Bestätige und wähle **Anwenden**. **Rückgängig** stellt alle gelöschten Patterns zusammen wieder her.
 
 Jeder melodische Sequencer hat eine Stimme für Tonleiter und Modus eines neuen Patterns. Dafür zählt die häufigste Kombination seiner in Clips verwendeten Patterns. Jedes Pattern zählt dabei nur einmal. Bei Gleichstand oder ohne platzierte Patterns enthält sich der Sequencer. Gibt es im Song keinen eindeutigen Sieger, gilt C-Dur (Ionisch).
 
@@ -271,9 +283,11 @@ Raccourcir un clip masque son contenu. Le prolonger révèle les placements cons
 
 ### Zoom et grille
 
-Zoomez partout dans la zone des pistes, y compris sur les en-têtes des instruments. Dans la colonne des noms, le premier temps visible reste en place. Écartez ou rapprochez deux doigts sur le pavé tactile ou tournez la molette en maintenant **Ctrl**. Sous Windows ou Linux, la molette seule permet de zoomer sauf quand la ligne de temps suit la lecture. Le temps reste sous le pointeur pendant le zoom. Le curseur de zoom garde le milieu de la zone visible au centre.
+Sur les pistes et les en-têtes des instruments, la molette fait défiler les pistes verticalement. Sur la règle, tournez-la vers le haut pour agrandir ou vers le bas pour réduire. Pour zoomer partout dans la zone des pistes, écartez ou rapprochez deux doigts sur le pavé tactile ou tournez la molette en maintenant **Ctrl**. Ces gestes fonctionnent aussi avec **Suivre la tête de lecture**. Le temps sous le pointeur reste en place. Dans la colonne des noms, le premier temps visible reste fixe. Le curseur de zoom garde le milieu de la zone visible au centre.
 
 La règle et les pistes partagent subdivisions, temps, mesures et accents toutes les quatre mesures. Un zoom arrière espace les repères. Dépliez une piste dont la mesure ou la vitesse diffère pour voir sa grille locale.
+
+Sur une piste de partition reliée à **Singer**, chaque mot apparaît sous les notes au début de sa première syllabe. Zoomez ou survolez les **...** pour lire les mots masqués.
 
 ## Sélectionner, copier et scinder les clips
 
@@ -292,6 +306,8 @@ Tracez un rectangle sur le fond de l’arrangeur pour sélectionner des clips su
 Avec Maj, cliquez sur un autre en-tête de la même piste. Faites un clic droit sur la sélection et choisissez **Fusionner les clips**. Les intervalles deviennent des silences. Pour un clip, choisissez **Scinder le clip…**, déplacez les ciseaux à la souris ou avec les flèches, puis choisissez **Couper** ou **Annuler**. Chaque modification confirmée peut être annulée.
 
 Sélectionnez au moins deux clips, puis choisissez **Grouper les clips** dans leur menu contextuel. Faites glisser le libellé **Clip Group** pour déplacer le groupe dans le temps. Maintenez Option/Alt pour le copier. Faites glisser le nom d’un clip pour déplacer ce seul membre. Le crayon permet de renommer le groupe. Le menu du libellé propose **Dissocier les clips** et **Copier les clips**. Le collage conserve les groupes entièrement copiés, y compris entre versions. Un clip peut appartenir à plusieurs groupes nommés. Survolez un libellé ou donnez-lui le focus au clavier pour repérer ses membres. Chaque cadre suit les clips partagés. Les pistes d’automation repliées apparaissent sur la ligne de leur instrument. Une copie depuis la règle conserve tout groupe entièrement inclus dans les pistes et la durée sélectionnées.
+
+Si un chevauchement bloque la copie du groupe, le message indique le clip concerné et la durée du chevauchement en temps maîtres. Affichez l’automation si nécessaire. Sélectionnez l’en-tête du clip pour ajuster la **Durée** dans l’inspecteur.
 
 ## Copier et coller des sections
 
@@ -312,6 +328,8 @@ Avant de les appliquer, vous pouvez annuler ou rétablir chaque geste. **Appliqu
 Nouveau, Charger et Importer demandent confirmation avant de remplacer les modifications en cours.
 
 ## Motifs et variations
+
+À côté du nom de la piste, ouvrez **⋮ → Gérer les motifs**. Les **Utilisations** incluent les répétitions. Les clips raccourcis, les groupes enregistrés et les modifications en attente peuvent protéger un motif même à zéro utilisation. Cochez **Inutilisés uniquement**, puis choisissez **Supprimer la sélection** ou **Supprimer tous les inutilisés**. Confirmez et choisissez **Appliquer**. **Annuler** restaure le lot.
 
 Chaque séquenceur mélodique a une voix pour choisir la gamme et le mode du nouveau motif. Il vote pour la combinaison la plus fréquente parmi ses motifs distincts utilisés dans des clips. Il s’abstient en cas d’égalité ou sans motif placé. Si aucune combinaison ne l’emporte dans le morceau, le motif commence en do majeur (ionien).
 
@@ -378,9 +396,11 @@ Acortar el clip oculta su contenido. Ampliarlo revela las colocaciones conservad
 
 ### Zoom y cuadrícula
 
-Puedes cambiar el zoom en toda el área de pistas, incluso sobre las cabeceras de instrumentos. En la columna de nombres, el primer pulso visible permanece en su sitio. Separa o junta dos dedos sobre el panel táctil o mantén pulsada la tecla **Ctrl** y gira la rueda del ratón. En Windows y Linux basta con girar la rueda salvo cuando la línea de tiempo sigue la reproducción. El pulso permanece bajo el puntero al cambiar el zoom. El control de zoom mantiene centrado el punto medio de la zona visible.
+Sobre las pistas o las cabeceras de instrumentos, la rueda desplaza las pistas en vertical. Sobre la regla, gírala hacia arriba para acercar o hacia abajo para alejar. Para cambiar el zoom en toda el área de pistas, separa o junta dos dedos sobre el panel táctil o mantén pulsada la tecla **Ctrl** y gira la rueda. También funciona con **Seguir el cabezal de reproducción** activado. El pulso permanece bajo el puntero. En la columna de nombres, el primer pulso visible permanece en su sitio. El control de zoom mantiene centrado el punto medio de la zona visible.
 
 La regla y las pistas comparten subdivisiones, pulsos, compases y acentos cada cuatro compases. Al alejar la vista, aumenta la distancia musical entre las marcas. Expande una pista con otro compás o velocidad para ver su cuadrícula local.
+
+En una pista de partitura conectada a **Singer**, cada palabra aparece bajo las notas donde empieza su primera sílaba. Acerca el zoom o coloca el puntero sobre **...** para leer las palabras ocultas.
 
 ## Seleccionar, copiar y dividir clips
 
@@ -399,6 +419,8 @@ Arrastra sobre el fondo del arreglador para seleccionar clips en varias pistas. 
 Con Mayús, haz clic en otra cabecera de la misma pista. Haz clic derecho en la selección y elige **Fusionar clips**. Los huecos se convierten en silencios. Para un clip, elige **Dividir clip…**, mueve las tijeras con el ratón o las flechas y elige **Cortar** o **Cancelar**. Puedes deshacer cada edición confirmada.
 
 Selecciona al menos dos clips y elige **Agrupar clips** en su menú contextual. Arrastra la etiqueta **Clip Group** para mover el grupo en el tiempo. Mantén Opción/Alt al arrastrar para copiarlo. Arrastra el nombre de un clip para mover solo ese miembro. Usa el lápiz para cambiar el nombre del grupo. El menú de la etiqueta ofrece **Desagrupar clips** y **Copiar clips**. Al pegar se conservan los grupos copiados completos, incluso entre versiones. Un clip puede pertenecer a varios grupos con nombre. Sitúa el puntero sobre una etiqueta o dale el foco con el teclado para resaltar sus miembros. Cada contorno sigue los clips compartidos. Las pistas de automatización plegadas se representan en la fila de su instrumento. Al copiar desde la regla se conserva cada grupo incluido por completo en las pistas y el intervalo seleccionados.
+
+Si un solapamiento impide copiar el grupo, el mensaje indica el clip afectado y la duración del solapamiento en pulsos maestros. Muestra la automatización si es necesario. Selecciona la cabecera del clip para ajustar la **Duración** en el Inspector.
 
 ## Copiar y pegar secciones
 
@@ -419,6 +441,8 @@ Un borde ámbar rodea los controles de edición del arreglador cuando hay cambio
 Nuevo, Cargar e Importar piden confirmación antes de sustituir los cambios pendientes.
 
 ## Patrones y variaciones
+
+Junto al nombre de la pista, abre **⋮ → Gestionar patrones**. Los **Usos** incluyen repeticiones. Los clips recortados, los grupos guardados y las ediciones pendientes pueden proteger un patrón incluso con cero usos. Marca **Solo sin usar** y elige **Eliminar selección** o **Eliminar todos los no usados**. Confirma y pulsa **Aplicar**. **Deshacer** restaura el lote completo.
 
 Cada secuenciador melódico tiene un voto para elegir la escala y el modo del nuevo patrón. Vota por la combinación más frecuente entre sus patrones distintos usados en clips. Si hay empate o no tiene patrones colocados, se abstiene. Si no hay un ganador claro en la canción, se usa do mayor (jónico).
 

@@ -58,7 +58,7 @@ def normalize_controller_keypoints(
     return (start_point, *interior, end_point)
 
 
-def _catmull_rom_1d(p0: float, p1: float, p2: float, p3: float, t: float) -> float:
+def catmull_rom_1d(p0: float, p1: float, p2: float, p3: float, t: float) -> float:
     t2 = t * t
     t3 = t2 * t
     return 0.5 * (
@@ -91,7 +91,7 @@ def sample_controller_curve_value(
     p3 = points[min(len(points) - 1, segment_index + 2)]
     span = max(1e-6, p2[0] - p1[0])
     local_t = max(0.0, min(1.0, (t - p1[0]) / span))
-    return clamp_controller_value(_catmull_rom_1d(p0[1], p1[1], p2[1], p3[1], local_t))
+    return clamp_controller_value(catmull_rom_1d(p0[1], p1[1], p2[1], p3[1], local_t))
 
 
 def sample_controller_curve_values(

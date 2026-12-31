@@ -23,7 +23,13 @@ def _prepare(request: SessionSequencerConfigRequest, channels: tuple[int, ...], 
         raise ValueError("Arpeggiator input channels must be unique.")
     if any(config.target_channel in inputs for config in request.arpeggiators):
         raise ValueError("Arpeggiator target_channel cannot target another arpeggiator input.")
-    return compile_sequencer_runtime_config(request, controller_default_channels=channels, pinned_pairs=pinned_pairs)
+    result = compile_sequencer_runtime_config(request, controller_default_channels=channels, pinned_pairs=pinned_pairs)
+    # Keep source identity separate from reusable, possibly transposed Score indexes.
+    result.score_bindings = {
+        track.track_id: (track.instrument_id, track.midi_channel)
+        for track in request.score_tracks if track.instrument_id and track.midi_channel not in inputs
+    }
+    return result
 
 
 def _warmup() -> None:

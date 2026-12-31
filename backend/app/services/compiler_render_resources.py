@@ -14,11 +14,11 @@ from pathlib import Path
 import re
 
 from backend.app.models.opcode import SignalType
-from backend.app.models.patch import GenNodeConfig, validate_gen_node_layout_config
+from backend.app.models.patch import GenNodeConfig, gen_number, validate_gen_node_layout_config
 from backend.app.models.render_plan import (
     DX7_VOICE_RESERVE, RenderCoLocation, RenderHelper, RenderPlanDiagnostic, RenderResourceAccess,
 )
-from backend.app.services.compiler_common import CompilationError
+from backend.app.services.compiler_common import CompilationError, MIDI_NOTE_READERS
 from backend.app.services.compiler_formula import lookup_input_formula_config, resolve_input_expression
 from backend.app.models.dx7 import DX7_PREVIEW_KEYS
 from backend.app.services.compiler_fm6 import preview_channel
@@ -32,7 +32,7 @@ from backend.app.services.compiler_orchestra import OrchestraEmitter
 from backend.app.services.performance_controller_service import controller_bindings
 from backend.app.services.compiler_private_tables import AUTO_TABLE_BASE, TABLE_CACHE_ENTRIES, input_bounds, private_table_size
 
-CAPABILITY_VERSION = "whole-instrument-resources-v7"
+CAPABILITY_VERSION = "whole-instrument-resources-v8"
 
 # Semantic identities bind the resource rules to shipped compiler definitions.
 # Ordinary filters, arithmetic, envelopes and internal branches remain intact.
@@ -47,7 +47,7 @@ RANDOM_STATE_USERS = frozenset({"STKSaxofony", "jitter", "random", "randomh", "r
     "swept_gate", "pluck", "marimba", "wgclar", "wgflute", "wgbow", "wgbowedbar", "prepiano"})
 TABLE_PORTS = frozenset({"ifn", "ifn1", "ifn2", "ifn3", "ifn4", "ifna", "ifnb", "ifnenv",
     "ivfn", "ivibfn", "igfn", "iwfn", "kfn", "iafn", "ioctfn", "imp", "irattles", "irubbers"})
-MIDI_READERS = frozenset({"cpsmidi", "ampmidi", "notnum", "midi_note", "midi_legato", "ctrl7", "midictrl"})
+MIDI_READERS = MIDI_NOTE_READERS | {"midi_legato", "ctrl7", "midictrl"}
 PURE_EXPRESSION_NAMES = frozenset({"sr", "kr", "ksmps", "nchnls", "0dbfs", "A4", "i", "k", "a",
     "abs", "ceil", "floor", "int", "frac", "round", "sqrt", "exp", "log", "log10", "log2",
     "sin", "cos", "tan", "sinh", "cosh", "tanh", "sininv", "cosinv", "taninv", "ampdb", "ampdbfs",
@@ -87,6 +87,26 @@ def _node_layout(layout, key, node_id):
     nodes = layout.get(key)
     config = nodes.get(node_id) if isinstance(nodes, dict) else None
     return config if isinstance(config, dict) else {}
+
+
+def _table_producers(context, layout, identity):
+    """Resolve handles before visiting readers, independent of editor node order."""
+    def audited(spec):
+        return AUDITED_OPCODE_HASHES.get(spec.name) == opcode_semantic_hash(spec)
+
+    configs, private = {}, {}
+    for compiled in context.compiled_nodes.values():
+        node = compiled.node
+        if compiled.spec.name == "GEN":
+            try:
+                configs[node.id] = validate_gen_node_layout_config(_node_layout(layout, "gen_nodes", node.id))
+            except ValueError as exc:
+                raise CompilationError([f"Invalid GEN node config for '{node.id}': {exc}"]) from exc
+        size = private_table_size(compiled, context, layout, audited, gen_config=configs.get(node.id))
+        if size is not None:
+            prefix = "private-gen" if node.id in configs else "private-table"
+            private[node.id] = (f"{prefix}:{identity}:{node.id}", size)
+    return configs, private
 
 
 @dataclass(frozen=True, slots=True)
@@ -170,6 +190,7 @@ def analyze_render_resources(targets, opcode_service, *, ksmps=None, gen_asset_s
     table_writers = set()
     table_resources = []
     private_allocations = []
+    fixed_allocations = []
     for index, target in enumerate(targets, 1):
         identity = target.assignment_id or f"instrument-{index}"
         stage, patch = "patch:" + identity, target.patch
@@ -182,9 +203,7 @@ def analyze_render_resources(targets, opcode_service, *, ksmps=None, gen_asset_s
         context = compile_graph_context(patch.graph, opcode_service)
         controllers = controller_bindings(target, identity, opcode_service)
         layout = patch.graph.ui_layout
-        private_tables = {c.node.id: size for c in context.compiled_nodes.values()
-                          if (size := private_table_size(c, context, layout,
-                              lambda spec: AUDITED_OPCODE_HASHES.get(spec.name) == opcode_semantic_hash(spec))) is not None}
+        gen_configs, private_tables = _table_producers(context, layout, identity)
         variables = {(node.node.id, port.id): f"v_{n}_{p}"
                      for n, node in enumerate(context.compiled_nodes.values()) for p, port in enumerate(node.spec.outputs)}
 
@@ -233,16 +252,17 @@ def analyze_render_resources(targets, opcode_service, *, ksmps=None, gen_asset_s
                     # Validate the pure expression grammar even when the value is dynamic.
                     resolve_input_expression(layout, node.id, port.id,
                         context.inbound_index.get((node.id, port.id), []), variables)
-                if name in {"pvsanal", "pvsosc"} and port.id == "iwintype":
-                    value, static = _static_input(node, port, context, layout)
-                    if not static:
+                # Negative window types and cpsxpch divisions select a table.
+                if (name, port.id) in {("pvsanal", "iwintype"), ("pvsosc", "iwintype"), ("cpsxpch", "iequal")}:
+                    number = gen_number(value, default=None) if static else None
+                    if number is None:
                         table("tables:*", node, "read")
-                    elif isinstance(value, (int, float)) and value < 0:
-                        table(f"table:{int(abs(value))}", node, "read")
+                    elif number < 0:
+                        table(f"table:{int(-number)}", node, "read")
                 if port.id in TABLE_PORTS and name != "GEN":
                     links = context.inbound_index.get((node.id, port.id), [])
                     if len(links) == 1 and links[0].from_node_id in private_tables:
-                        resource(f"private-table:{identity}:{links[0].from_node_id}", node, "instance", "read")
+                        resource(private_tables[links[0].from_node_id][0], node, "instance", "read")
                         continue
                     value, static = _static_input(node, port, context, layout)
                     if static and value in (None, 0, -1):
@@ -253,16 +273,19 @@ def analyze_render_resources(targets, opcode_service, *, ksmps=None, gen_asset_s
                                 and math.isfinite(value) and value > 0 and value == int(value))
                     key = f"table:{int(value)}" if numbered else "tables:*"
                     table(key, node, "read")
-            if name == "ftgenonce" and node.id in private_tables:
-                private_allocations.append((len(accesses), private_tables[node.id]))
-                resource(f"private-table:{identity}:{node.id}", node, "instance", "read_write")
+            if node.id in private_tables:
+                key, size = private_tables[node.id]
+                if name == "GEN":
+                    # The layout emits one constant argument tuple, even across retriggers.
+                    fixed_allocations.append(len(accesses))
+                    resource(key, node, "instance", "read_write", (size + 1) * 8 + 4096)
+                else:
+                    private_allocations.append((len(accesses), size))
+                    resource(key, node, "instance", "read_write")
             elif name == "ftgenonce":
                 block("ftgenonce_ownership_unknown", node, "Table size, generator or private read-only handle ownership is not proven.")
             elif name == "GEN":
-                try:
-                    config = validate_gen_node_layout_config(_node_layout(layout, "gen_nodes", node.id))
-                except ValueError as exc:
-                    raise CompilationError([f"Invalid GEN node config for '{node.id}': {exc}"]) from exc
+                config = gen_configs[node.id]
                 key = f"table:{config.table_number}" if config.table_number > 0 else "tables:*"
                 table(key, node, "read_write")
                 resource("allocation:gen:" + identity + ":" + node.id, node, "instance", "read_write", (config.table_size + 1) * 8)
@@ -307,6 +330,10 @@ def analyze_render_resources(targets, opcode_service, *, ksmps=None, gen_asset_s
                 # 10.5 seconds of stereo doubles at 48 kHz plus reverb and voice state.
                 resource("clouds:" + identity + ":" + node.id, node, "instance", "read_write", 10 * 1024**2)
                 resource("channel:vcs_cloud_bpm", node, "host", "read")
+            elif name == "singer":
+                # Four stereo readers, envelope, two live smoothers and event dispatch.
+                resource("singer:" + identity, node, "instance", "read_write", 8 * 4096 * 8)
+                node_weights[node.id] = 16
             elif name == "sample_player":
                 resource("sample-voices:" + identity, node, "instance", "read_write")
                 for sample in {item.sha256: item for item in target.samples.values()}.values():
@@ -384,6 +411,14 @@ def analyze_render_resources(targets, opcode_service, *, ksmps=None, gen_asset_s
         for number, stage in enumerate(legato_stages, 2):
             helpers.append(RenderHelper("legato:collector:" + stage[6:], (stage,), str(number)))
     colocations.extend(_midi_colocations(cc_writers, cc_readers))
+    # A numeric reader or writer elsewhere can observe even a locally wired
+    # automatic ID. Retain the original shared domain in that case.
+    alias_possible = bool(set(table_users) - {"table:1"} or table_writers)
+    if alias_possible:
+        for index in fixed_allocations:
+            allocation = accesses[index]
+            table_users["tables:*"].add(allocation.stage)
+            accesses.append(replace(allocation, resource="tables:*", scope="performance", memory_bytes=0))
     # The canonical score initializes table 1 in every program. Read-only users
     # can replicate it. A writer (or dynamic reference) restores shared ownership.
     wildcard = "tables:*" in table_users
@@ -395,12 +430,16 @@ def analyze_render_resources(targets, opcode_service, *, ksmps=None, gen_asset_s
                                              "A user table reference may address an automatic sample table."))
     if private_allocations:
         # Numeric/dynamic references could observe auto IDs or mutate a cached table.
-        if set(table_users) - {"table:1"} or table_writers:
+        if alias_possible:
             blockers.append(RenderPlanDiagnostic("private_table_alias_unknown", "Automatic private tables coexist with unresolved or mutable table references."))
         largest = max(size for _, size in private_allocations)
+        entry_bytes = (largest + 1) * 8 + 4096
         for index, _ in private_allocations:
             # A program-wide auto-ID guard permits pooled cache entries of any size.
-            accesses[index] = replace(accesses[index], memory_bytes=(TABLE_CACHE_ENTRIES + 1) * ((largest + 1) * 8 + 4096))
+            accesses[index] = replace(accesses[index], memory_bytes=(TABLE_CACHE_ENTRIES + 1) * entry_bytes)
+        # A variable cache can occupy a fixed GEN's ID allowance before its first note.
+        for index in fixed_allocations:
+            accesses[index] = replace(accesses[index], memory_bytes=accesses[index].memory_bytes + entry_bytes)
     if not wildcard and "table:1" not in table_writers:
         for index in table_resources:
             access = accesses[index]

@@ -167,7 +167,7 @@ Melodic sequencers, drummer sequencers, controller sequencers, arpeggiators, pia
 
 ## Collapsible Panels
 
-The editor and keyboard open independently. Close either to return its space to the overview. The initial split leaves room for a complete melodic step. A short window gives the editor the available space. On a desktop, drag the editor divider or focus it and use the arrow keys. Shift changes its height one pixel at a time. Home and End reach the limits. **Expand** gives the editor the working area above the keys and **Restore split** brings back the overview.
+The editor and keyboard open independently. Close either to return its space to the overview. The initial split leaves room for a complete melodic step. A short window gives the editor the available space. On a desktop, drag the editor divider or focus it and use the arrow keys. Shift changes its height one pixel at a time. Home and End reach the limits. You can enlarge the editor until the timeline has just enough room for its controls and a track. In Score, a [second divider above Vocals](score_sequencers.md#resize-the-piano-roll-and-vocals) adjusts the space for notes and lyrics. **Expand** gives the editor the working area above the keys and **Restore split** brings back the overview.
 
 On a narrow or short screen, **Back to overview** returns from the editor. With a clip and keyboard open, this lets you see the song while your edit keeps sounding. **Editor** brings the same draft back. **Keyboard** toggles the keys. The **Inspector** opens over the right edge. Escape closes it and returns focus to the Inspector button.
 

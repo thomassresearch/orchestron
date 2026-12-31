@@ -46,9 +46,15 @@ def test_capacity_is_rechecked_after_prepare_and_denial_does_not_quarantine(monk
     admission = worker.options.admission
     original_probe = admission.probe
     try:
+        admission.probe = lambda: RenderCapacity(1., False, 0, 0, error="PermissionError: /proc/meminfo")
+        start(worker, artifact, mixer)
+        assert worker.renderer_diagnostics["fallback_reason"] == "capacity_unknown"
+        assert worker.renderer_diagnostics["capacity_error"] == "PermissionError: /proc/meminfo"
+        worker.stop()
         admission.probe = lambda: RenderCapacity(2., True, 4096 * MIB, 64 * MIB)
         start(worker, artifact, mixer)
         assert worker.renderer_diagnostics["fallback_reason"] == "insufficient_cpu_capacity"
+        assert worker.renderer_diagnostics["capacity_error"] is None
         assert worker.renderer_diagnostics["selected"] == "single"
         assert [lease.workers for lease in admission.leases] == [1]
         worker.stop()
@@ -56,6 +62,8 @@ def test_capacity_is_rechecked_after_prepare_and_denial_does_not_quarantine(monk
         admission.probe = original_probe
         start(worker, artifact, mixer)
         assert worker.renderer_diagnostics["selected"] == "parallel"
+        assert worker.renderer_diagnostics["fallback_reason"] is None
+        assert worker.renderer_diagnostics["capacity_error"] is None
         assert admission.leases[0].workers == 3
     finally:
         worker.stop()

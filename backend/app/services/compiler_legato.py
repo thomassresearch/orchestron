@@ -10,7 +10,7 @@ No timers, note-off grace period, or Python-side voice state are involved.
 from hashlib import sha256
 import re
 
-from backend.app.services.compiler_common import CompilationError
+from backend.app.services.compiler_common import CompilationError, MIDI_NOTE_READERS
 
 
 def has_legato(patch) -> bool:
@@ -183,7 +183,7 @@ def midi_opcode(opcode, env, identity, score_renderer):
             f"{env['kfreq']} = cpsmidinn(gk_{prefix}_note)\n"
             f"{env['kvelocity']} portk gk_{prefix}_velocity / 128, 0.01, i_vcs_legato_velocity / 128"
         )
-    if opcode in {"cpsmidi", "ampmidi", "midi_note", "notnum"}:
+    if opcode in MIDI_NOTE_READERS:
         rendered = re.sub(r"\bp4\b", "i_vcs_legato_note", score_renderer())
         return re.sub(r"\bp5\b", "i_vcs_legato_velocity", rendered)
     return None

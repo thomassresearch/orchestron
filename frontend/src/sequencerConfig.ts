@@ -1,16 +1,16 @@
 import { instrumentPlaybackState } from "./lib/clipArranger/instrumentLanes";
 import { withPadAudition, clipRuntimeView, attachClipSchedules, type LivePreviews } from "./lib/clipArranger/runtime";
 import { scoreTrackConfig } from "./lib/scoreSequencer";
+import { prepareSingerPlayback } from "./lib/singerReadiness";
 import { normalizeControllerTargetChannels } from "./lib/midiControllerChannels";
 import { compileArrangerTransportSequence } from "./lib/arrangerTransport";
-import { buildSequencerStepChordMidiNotes } from "./lib/sequencer";
+import { stepPadConfig, identifyGuidePatterns } from "./lib/singerReference";
 import {
   MAX_BACKEND_SEQUENCER_NOTE_TRACKS,
   buildSequencerPlaybackRange,
   buildBackendArpeggiatorConfigs,
   buildDrummerRowTrackConfigs,
   enabledForSequencerConfigExport,
-  normalizeMidiVelocity,
   transportStepCountFromPerformanceSequencers,
 } from "./appOrchestration";
 import type { SequencerState, SequencerInstrumentBinding, SessionSequencerConfigRequest } from "./types";
@@ -24,6 +24,7 @@ export function compileSequencerConfig(
   tooMany: (count: number, max: number) => string,
   previews?: LivePreviews,
   pad: Parameters<typeof withPadAudition>[1] = null,
+  singer?: Parameters<typeof prepareSingerPlayback>[2],
 ): SessionSequencerConfigRequest {
   const resolvedState = withPadAudition(instrumentPlaybackState(clipRuntimeView(compilation, previews), bindings), pad);
   const transportStepCount = transportStepCountFromPerformanceSequencers(
@@ -65,24 +66,7 @@ export function compileSequencerConfig(
       pad_loop_sequence: transportSequence,
       enabled,
       queued_enabled: useRuntimeQueues ? track.queuedEnabled : null,
-      pads: track.pads.map((pad, padIndex) => ({
-        pad_index: padIndex,
-        length_beats: pad.lengthBeats,
-        scale_root: pad.scaleRoot,
-        scale_type: pad.scaleType,
-        mode: pad.mode,
-        steps: pad.steps.map((step) => {
-          const notes = buildSequencerStepChordMidiNotes(step.note, step.chord, pad.scaleRoot, pad.mode);
-          return {
-            note: notes.length === 0 ? null : notes.length === 1 ? notes[0] : notes,
-            hold: step.hold,
-            timing_offset_percent: step.timingOffsetPercent ?? 0,
-            strum_direction: step.strumDirection ?? "off",
-            strum_spread_percent: step.strumSpreadPercent ?? 0,
-            velocity: normalizeMidiVelocity(step.velocity),
-          };
-        }),
-      })),
+      pads: track.pads.map(stepPadConfig),
     };
   });
   const drummerRowTracks = resolvedState.drummerTracks.flatMap((drummerTrack) =>
@@ -182,7 +166,7 @@ export function compileSequencerConfig(
   if (transportTracks.length > MAX_BACKEND_SEQUENCER_NOTE_TRACKS) {
     throw new Error(tooMany(transportTracks.length, MAX_BACKEND_SEQUENCER_NOTE_TRACKS));
   }
-  return attachClipSchedules(
+  const config: SessionSequencerConfigRequest = attachClipSchedules(
     resolvedState,
     {
       timing: {
@@ -197,7 +181,11 @@ export function compileSequencerConfig(
       step_count: transportStepCount,
       ...playbackRange,
       tracks: transportTracks,
-      score_tracks: resolvedState.scoreTracks.map((t) => scoreTrackConfig(t, exportMode)),
+      ...(resolvedState.singerTakes ? { singer_takes: structuredClone(resolvedState.singerTakes) } : {}),
+      score_tracks: resolvedState.scoreTracks.map((t) => {
+        const lane = resolvedState.clipArrangement?.lanes.find(l => l.id === t.id);
+        return scoreTrackConfig(t, exportMode, lane?.definitions.filter(d => d.kind === "pattern").map(d => d.name));
+      }),
       controller_tracks: controllerTracks,
       arpeggiators: buildBackendArpeggiatorConfigs(compilation, previews, bindings).map((arp, index) => ({
         ...arp,
@@ -209,4 +197,7 @@ export function compileSequencerConfig(
     },
     bindings,
   );
+  identifyGuidePatterns(resolvedState, bindings, config);
+  if (!exportMode && singer) prepareSingerPlayback(resolvedState, bindings, singer, config, previews);
+  return config;
 }

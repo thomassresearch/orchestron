@@ -2,6 +2,7 @@ import { sequencerTransportSubunitsPerStep } from "../lib/sequencer";
 // @vitest-environment jsdom
 import { act, cleanup, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import singerFixture from "../../../backend/tests/fixtures/singer/contract.json";
 import fixture from "../../../backend/tests/fixtures/performances/arranger_seek.json";
 import configFixture from "../../../backend/tests/fixtures/sequencers/arranger_seek.json";
 import { LIVE_LAUNCH_GESTURE } from "../lib/livePads";
@@ -41,9 +42,10 @@ function setup(playing: boolean, builders?: {
 }) {
   useAppStore.getState().setSequencerPlaying(playing);
   const previewGestures = { current: new Map() };
+  const workspaceGestures = { current: new Map() };
   return renderHook(() => {
     const store = useAppStore();
-    return useSequencerRuntimeController({ ...store, previewGestures, activePage: "sequencer",
+    return useSequencerRuntimeController({ ...store, previewGestures, workspaceGestures, activePage: "sequencer",
       sequencer: mergedSequencerState(store.sequencer, store.sequencerRuntime), sequencerConfig: store.sequencer,
       buildBackendSequencerConfig: builders?.sequencer ?? buildConfig, buildBackendArpeggiatorConfig: builders?.arpeggiators ?? buildArpeggiators,
       errors, setSequencerError: setError });
@@ -286,7 +288,7 @@ it("keeps the stopped song cursor through preview status and audible clock updat
   });
   await act(() => result.current.transportDevice(null, true));
   expect(buildConfig).toHaveBeenLastCalledWith(useAppStore.getState().sequencer, "runtime", true);
-  expect(deviceTransport).toHaveBeenCalledWith("session", expect.objectContaining({ position_step: 8, arranger: true }));
+  expect(deviceTransport).toHaveBeenCalledWith("session", expect.objectContaining({ position_step: 8, arranger: true }), expect.any(Function));
   expect(useAppStore.getState().sequencerRuntime.arrangerActive).toBe(true);
 });
 
@@ -460,7 +462,7 @@ it("starts independent device transport with shared song bounds", async () => {
   const { result } = setup(false);
   await act(() => result.current.transportDevice(useAppStore.getState().sequencer.tracks[0].id, true));
   expect(buildConfig).toHaveBeenLastCalledWith(useAppStore.getState().sequencer, "runtime", true);
-  expect(deviceTransport).toHaveBeenLastCalledWith("session", expect.objectContaining({ track_ids: [useAppStore.getState().sequencer.tracks[0].id] }));
+  expect(deviceTransport).toHaveBeenLastCalledWith("session", expect.objectContaining({ track_ids: [useAppStore.getState().sequencer.tracks[0].id] }), expect.any(Function));
 });
 
 it("uses explicit device Play after arranger Play/Stop without changing authored enablement", async () => {
@@ -472,7 +474,7 @@ it("uses explicit device Play after arranger Play/Stop without changing authored
   await act(() => result.current.transportDevice(null, false));
   await act(() => result.current.transportDevice(id, true));
   expect(deviceTransport.mock.calls.map(([, request]) => request.action)).toEqual(["play", "stop", "play"]);
-  expect(deviceTransport).toHaveBeenLastCalledWith("session", expect.objectContaining({ track_ids: [id], action: "play", config }));
+  expect(deviceTransport).toHaveBeenLastCalledWith("session", expect.objectContaining({ track_ids: [id], action: "play", config }), expect.any(Function));
   expect(useAppStore.getState().sequencer).toBe(authored);
   expect(useAppStore.getState().sequencerRuntime.arrangerActive).toBe(false);
   expect(startSequencer).not.toHaveBeenCalled();
@@ -494,7 +496,7 @@ it("continues device Play when starting the engine replaces the stopped rack ses
   const id = useAppStore.getState().sequencer.tracks[0].id;
   await act(() => result.current.transportDevice(id, true));
   expect(startSession).toHaveBeenCalledOnce();
-  expect(deviceTransport).toHaveBeenCalledWith("new-session", expect.objectContaining({ track_ids: [id], action: "play" }));
+  expect(deviceTransport).toHaveBeenCalledWith("new-session", expect.objectContaining({ track_ids: [id], action: "play" }), expect.any(Function));
 });
 
 it("plays the editing pad in Manual pads mode without changing saved pad selection", async () => {
@@ -506,7 +508,7 @@ it("plays the editing pad in Manual pads mode without changing saved pad selecti
   });
   const original = useAppStore.getState().sequencer.tracks[0].activePad;
   await act(() => result.current.transportDevice(id, true));
-  expect(deviceTransport).toHaveBeenLastCalledWith("session", expect.objectContaining({ pad_index: 3 }));
+  expect(deviceTransport).toHaveBeenLastCalledWith("session", expect.objectContaining({ pad_index: 3 }), expect.any(Function));
   expect(useAppStore.getState().sequencer.tracks[0].activePad).toBe(original);
 });
 
@@ -534,10 +536,63 @@ it("Stop bypasses pending Play and ignores its late acknowledgment", async () =>
   expect(useAppStore.getState().sequencerRuntime.isPlaying).toBe(false);
 });
 
+it.each([true, false])("follows audible markers through a live bass clip loop and seek (independent sources: %s)", async independent => {
+  const unit = sequencerTransportSubunitsPerStep();
+  useAppStore.setState(s => ({ sequencer: { ...s.sequencer, arrangerLoopSelection: null,
+    clipArrangement: { version: 1, revision: 0, end: 896 * unit, lanes: [] } } }));
+  const { result } = setup(true);
+  const song = (step: number) => ({
+    ...status(independent ? 900 + step : step), arranger_active: true, independent_sources: independent,
+    ...(independent ? { arrangement_running: true, arrangement_transport_subunit: step * unit } : {})
+  });
+  const audible = (step: number, kind: "step" | "pad_switches" = "step") => {
+    act(() => audioParams.applyBrowserClockTransportEventsRef.current([{
+      kind, target_frame: 48000, target_frame_offset: 0,
+      payload: { ...song(step), previous_step: step - 1, switches: [] }
+    }]));
+  };
+  const expectPosition = (step: number) => {
+    const runtime = useAppStore.getState().sequencerRuntime;
+    expect(runtime.arrangerTransportSubunit).toBe(step * unit);
+    if (independent) expect(runtime.arrangementPlaybackSubunit).toBe(step * unit);
+  };
+  audible(32);
+  let respond!: (value: SessionSequencerStatus) => void;
+  vi.mocked(api.seekSessionSequencer).mockImplementationOnce(() => new Promise(resolve => { respond = resolve; }));
+  let seek!: Promise<void>;
+  act(() => {
+    useAppStore.getState().setSequencerArrangerLoopSelection({ startStep: 128, endStep: 256 });
+    seek = result.current.seekSequencerTransport(128);
+  });
+  expectPosition(32);
+  audible(33);
+  await act(async () => { respond(song(128)); await seek; });
+  expectPosition(33);
+  audible(34);
+  expectPosition(34);
+  audible(128, "pad_switches");
+  expectPosition(128);
+  audible(255);
+  act(() => audioParams.applySequencerStatusRef.current(song(129)));
+  expectPosition(255);
+  audible(128);
+  expectPosition(128);
+  vi.mocked(api.seekSessionSequencer).mockRejectedValueOnce(new Error("Preparation failed"));
+  await act(() => result.current.seekSequencerTransport(224));
+  expectPosition(128);
+  expect(setError).toHaveBeenCalledWith("Preparation failed");
+});
+
 it("uses the song marker for the arranger cursor and retains it during independent playback", async () => {
   setup(true);
-  act(() => audioParams.applySequencerStatusRef.current({ ...status(100), independent_sources: true,
-    arranger_active: true, arrangement_running: true, arrangement_transport_subunit: 8 * sequencerTransportSubunitsPerStep() }));
+  const start = { ...status(100), independent_sources: true,
+    arranger_active: true, arrangement_running: true, arrangement_transport_subunit: 8 * sequencerTransportSubunitsPerStep() };
+  const before = useAppStore.getState().sequencerRuntime;
+  act(() => audioParams.applySequencerStatusRef.current(start));
+  expect(useAppStore.getState().sequencerRuntime.arrangerTransportSubunit).toBe(before.arrangerTransportSubunit ?? before.transportSubunit);
+  act(() => audioParams.applyBrowserClockTransportEventsRef.current([{
+    kind: "step", target_frame: 48000, target_frame_offset: 0, payload: { ...start, previous_step: 3 }
+  }]));
   expect(useAppStore.getState().sequencerRuntime.arrangerTransportSubunit).toBe(8 * sequencerTransportSubunitsPerStep());
   act(() => audioParams.applySequencerStatusRef.current({ ...status(101), independent_sources: true,
     arranger_active: false, arrangement_running: false, arrangement_transport_subunit: 9 * sequencerTransportSubunitsPerStep() }));
@@ -643,7 +698,7 @@ it("waits for engine shutdown before playing an edited song again", async () => 
   // The session event can reach React before the Stop response arrives.
   act(() => useAppStore.setState({ activeSessionState: "compiled" }));
   await act(async () => { finishStop(); await Promise.all([stopping, restarting]); });
-  expect(deviceTransport).toHaveBeenCalledExactlyOnceWith("replacement", expect.objectContaining({ action: "play", arranger: true }));
+  expect(deviceTransport).toHaveBeenCalledExactlyOnceWith("replacement", expect.objectContaining({ action: "play", arranger: true }), expect.any(Function));
 });
 
 it("waits for an in-flight song Stop before starting clip audition instruments", async () => {
@@ -775,4 +830,25 @@ it("sends Pause separately and keeps a composer-started engine until Stop", asyn
   expect(start).toHaveBeenCalledTimes(1);
   await act(() => result.current.transportDevice(null, false, true));
   expect(stop).toHaveBeenCalledTimes(1);
+});
+
+it("prepares a newly requested vocal variation even when Live already prepared the song", async () => {
+  useAppStore.setState({ activeSessionState: "idle" });
+  const doc = structuredClone(singerFixture.config);
+  useAppStore.getState().applySequencerConfigSnapshot({
+    ...doc, sequencer: { ...doc.sequencer, clipArrangement: structuredClone(singerFixture.clip) }
+  });
+  const lane = useAppStore.getState().sequencer.clipArrangement!.lanes[0];
+  const verse = lane.definitions[0];
+  const variation = { ...structuredClone(verse), id: "unused" };
+  lane.definitions.push(variation);
+  useAppStore.setState({ activeSessionState: "running" });
+  const { result } = setup(false);
+  const launch = (patternId: string) => act(() => result.current.auditionDevice(lane.id, {
+    action: "workspace_start", gestureId: LIVE_LAUNCH_GESTURE, patternId,
+  }));
+  await launch(verse.id);
+  await launch(variation.id);
+  expect(api.configureSessionSequencer).toHaveBeenCalledTimes(2);
+  expect(audition).toHaveBeenLastCalledWith("session", expect.objectContaining({ sequence: [1] }));
 });

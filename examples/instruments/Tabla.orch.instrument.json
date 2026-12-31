@@ -1,0 +1,735 @@
+{
+  "name": "Tabla",
+  "description": "Open low bayan (Ge) from instrument 31. Play short MIDI notes near F#2 (42), with pitch limited to 46–184 Hz. Velocity sets the strike. Bend depth sets the heel press in semitones, peaking after 150 ms. Set it to zero for a straight stroke. No sequencer.\n\nAdapted from https://github.com/uglifruit/nebulae-unbound/blob/aa1b45b76d658eb8d48c0dd0957d99ccb6878041/instr/tabla.instr\n\nMIT License\n\nCopyright (c) 2026 NebulaePD contributors\n\nPermission is hereby granted, free of charge, to any person obtaining a copy\nof this software and associated documentation files (the \"Software\"), to deal\nin the Software without restriction, including without limitation the rights\nto use, copy, modify, merge, publish, distribute, sublicense, and/or sell\ncopies of the Software, and to permit persons to whom the Software is\nfurnished to do so, subject to the following conditions:\n\nThe above copyright notice and this permission notice shall be included in all\ncopies or substantial portions of the Software.\n\nTHE SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR\nIMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,\nFITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE\nAUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER\nLIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,\nOUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE\nSOFTWARE.",
+  "schema_version": 1,
+  "graph": {
+    "nodes": [
+      {
+        "id": "pitch_cpsmidi",
+        "opcode": "cpsmidi",
+        "params": {},
+        "position": {
+          "x": 30.0,
+          "y": 45.0
+        }
+      },
+      {
+        "id": "velocity_scale_const",
+        "opcode": "const_i",
+        "params": {
+          "value": 1.0
+        },
+        "position": {
+          "x": 30.0,
+          "y": 830.0
+        }
+      },
+      {
+        "id": "velocity_ampmidi",
+        "opcode": "ampmidi",
+        "params": {},
+        "position": {
+          "x": 340.0,
+          "y": 830.0
+        }
+      },
+      {
+        "id": "env_attack_const",
+        "opcode": "const_i",
+        "params": {
+          "value": 0.001
+        },
+        "position": {
+          "x": 30.0,
+          "y": 990.0
+        }
+      },
+      {
+        "id": "env_decay_const",
+        "opcode": "const_i",
+        "params": {
+          "value": 0.005
+        },
+        "position": {
+          "x": 30.0,
+          "y": 1135.0
+        }
+      },
+      {
+        "id": "env_sustain_const",
+        "opcode": "const_i",
+        "params": {
+          "value": 1
+        },
+        "position": {
+          "x": 30.0,
+          "y": 1280.0
+        }
+      },
+      {
+        "id": "env_release_const",
+        "opcode": "const_i",
+        "params": {
+          "value": 1.6
+        },
+        "position": {
+          "x": 30.0,
+          "y": 1425.0
+        }
+      },
+      {
+        "id": "amp_madsr",
+        "opcode": "madsr",
+        "params": {},
+        "position": {
+          "x": 340.0,
+          "y": 1040.0
+        }
+      },
+      {
+        "id": "amp_velocity_envelope",
+        "opcode": "k_mul",
+        "params": {},
+        "position": {
+          "x": 710.0,
+          "y": 1100.0
+        }
+      },
+      {
+        "id": "strike_noise",
+        "opcode": "noise",
+        "params": {
+          "beta": 0,
+          "amp": 1
+        },
+        "position": {
+          "x": 690.0,
+          "y": 1360.0
+        }
+      },
+      {
+        "id": "output_pan2",
+        "opcode": "pan2",
+        "params": {
+          "imode": 0,
+          "xp": 0.5
+        },
+        "position": {
+          "x": 1800.0,
+          "y": 765.0
+        }
+      },
+      {
+        "id": "output_left",
+        "opcode": "outleta",
+        "params": {
+          "sname": "left"
+        },
+        "position": {
+          "x": 2120.0,
+          "y": 765.0
+        }
+      },
+      {
+        "id": "output_right",
+        "opcode": "outleta",
+        "params": {
+          "sname": "right"
+        },
+        "position": {
+          "x": 2120.0,
+          "y": 985.0
+        }
+      },
+      {
+        "id": "bend_depth",
+        "opcode": "perf_controller",
+        "params": {
+          "label": "Bend depth (st)",
+          "controller_type": "float",
+          "min": 0,
+          "max": 7,
+          "default": 2.8,
+          "scale": "linear"
+        },
+        "position": {
+          "x": 30.0,
+          "y": 245.0
+        }
+      },
+      {
+        "id": "heel_time",
+        "opcode": "timeinsts",
+        "params": {},
+        "position": {
+          "x": 30.0,
+          "y": 630.0
+        }
+      },
+      {
+        "id": "bayan_pitch",
+        "opcode": "k_mul",
+        "params": {
+          "b": 1
+        },
+        "position": {
+          "x": 355.0,
+          "y": 60.0
+        }
+      },
+      {
+        "id": "gamak",
+        "opcode": "k_mul",
+        "params": {},
+        "position": {
+          "x": 675.0,
+          "y": 295.0
+        }
+      },
+      {
+        "id": "membrane_impulse",
+        "opcode": "expsega",
+        "params": {
+          "ia": 0.71,
+          "idur1": 0.004,
+          "ib": 1.1e-10,
+          "idur2": 0.1,
+          "ic": 1e-15
+        },
+        "position": {
+          "x": 685.0,
+          "y": 580.0
+        }
+      },
+      {
+        "id": "hand_decay",
+        "opcode": "expsega",
+        "params": {
+          "ia": 0.05,
+          "idur1": 0.02,
+          "ib": 5e-05,
+          "idur2": 0.03,
+          "ic": 1e-12
+        },
+        "position": {
+          "x": 1060.0,
+          "y": 1260.0
+        }
+      },
+      {
+        "id": "hand",
+        "opcode": "butterlp",
+        "params": {
+          "xfreq": 600
+        },
+        "position": {
+          "x": 1390.0,
+          "y": 1290.0
+        }
+      },
+      {
+        "id": "membrane_1",
+        "opcode": "mode",
+        "params": {},
+        "position": {
+          "x": 1100.0,
+          "y": 25.0
+        }
+      },
+      {
+        "id": "membrane_2",
+        "opcode": "mode",
+        "params": {},
+        "position": {
+          "x": 1100.0,
+          "y": 305.0
+        }
+      },
+      {
+        "id": "membrane_3",
+        "opcode": "mode",
+        "params": {},
+        "position": {
+          "x": 1100.0,
+          "y": 585.0
+        }
+      },
+      {
+        "id": "membrane_4",
+        "opcode": "mode",
+        "params": {},
+        "position": {
+          "x": 1100.0,
+          "y": 865.0
+        }
+      },
+      {
+        "id": "body",
+        "opcode": "mix2",
+        "params": {},
+        "position": {
+          "x": 1450.0,
+          "y": 460.0
+        }
+      },
+      {
+        "id": "body_gain",
+        "opcode": "upsamp",
+        "params": {},
+        "position": {
+          "x": 1460.0,
+          "y": 85.0
+        }
+      },
+      {
+        "id": "dynamics",
+        "opcode": "k_to_a",
+        "params": {},
+        "position": {
+          "x": 1410.0,
+          "y": 915.0
+        }
+      }
+    ],
+    "connections": [
+      {
+        "from_node_id": "velocity_scale_const",
+        "from_port_id": "iout",
+        "to_node_id": "velocity_ampmidi",
+        "to_port_id": "iscal"
+      },
+      {
+        "from_node_id": "env_attack_const",
+        "from_port_id": "iout",
+        "to_node_id": "amp_madsr",
+        "to_port_id": "iatt"
+      },
+      {
+        "from_node_id": "env_decay_const",
+        "from_port_id": "iout",
+        "to_node_id": "amp_madsr",
+        "to_port_id": "idec"
+      },
+      {
+        "from_node_id": "env_sustain_const",
+        "from_port_id": "iout",
+        "to_node_id": "amp_madsr",
+        "to_port_id": "islev"
+      },
+      {
+        "from_node_id": "env_release_const",
+        "from_port_id": "iout",
+        "to_node_id": "amp_madsr",
+        "to_port_id": "irel"
+      },
+      {
+        "from_node_id": "velocity_ampmidi",
+        "from_port_id": "iamp",
+        "to_node_id": "amp_velocity_envelope",
+        "to_port_id": "a"
+      },
+      {
+        "from_node_id": "amp_madsr",
+        "from_port_id": "kenv",
+        "to_node_id": "amp_velocity_envelope",
+        "to_port_id": "b"
+      },
+      {
+        "from_node_id": "output_pan2",
+        "from_port_id": "aleft",
+        "to_node_id": "output_left",
+        "to_port_id": "asignal"
+      },
+      {
+        "from_node_id": "output_pan2",
+        "from_port_id": "aright",
+        "to_node_id": "output_right",
+        "to_port_id": "asignal"
+      },
+      {
+        "from_node_id": "pitch_cpsmidi",
+        "from_port_id": "kfreq",
+        "to_node_id": "bayan_pitch",
+        "to_port_id": "a"
+      },
+      {
+        "from_node_id": "bayan_pitch",
+        "from_port_id": "kout",
+        "to_node_id": "gamak",
+        "to_port_id": "a"
+      },
+      {
+        "from_node_id": "bend_depth",
+        "from_port_id": "iout",
+        "to_node_id": "gamak",
+        "to_port_id": "b"
+      },
+      {
+        "from_node_id": "heel_time",
+        "from_port_id": "kres",
+        "to_node_id": "gamak",
+        "to_port_id": "b"
+      },
+      {
+        "from_node_id": "strike_noise",
+        "from_port_id": "aout",
+        "to_node_id": "hand",
+        "to_port_id": "asig"
+      },
+      {
+        "from_node_id": "hand_decay",
+        "from_port_id": "aenv",
+        "to_node_id": "hand",
+        "to_port_id": "asig"
+      },
+      {
+        "from_node_id": "membrane_impulse",
+        "from_port_id": "aenv",
+        "to_node_id": "membrane_1",
+        "to_port_id": "ain"
+      },
+      {
+        "from_node_id": "gamak",
+        "from_port_id": "kout",
+        "to_node_id": "membrane_1",
+        "to_port_id": "xfreq"
+      },
+      {
+        "from_node_id": "bayan_pitch",
+        "from_port_id": "kout",
+        "to_node_id": "membrane_1",
+        "to_port_id": "xQ"
+      },
+      {
+        "from_node_id": "membrane_impulse",
+        "from_port_id": "aenv",
+        "to_node_id": "membrane_2",
+        "to_port_id": "ain"
+      },
+      {
+        "from_node_id": "gamak",
+        "from_port_id": "kout",
+        "to_node_id": "membrane_2",
+        "to_port_id": "xfreq"
+      },
+      {
+        "from_node_id": "bayan_pitch",
+        "from_port_id": "kout",
+        "to_node_id": "membrane_2",
+        "to_port_id": "xQ"
+      },
+      {
+        "from_node_id": "membrane_impulse",
+        "from_port_id": "aenv",
+        "to_node_id": "membrane_3",
+        "to_port_id": "ain"
+      },
+      {
+        "from_node_id": "gamak",
+        "from_port_id": "kout",
+        "to_node_id": "membrane_3",
+        "to_port_id": "xfreq"
+      },
+      {
+        "from_node_id": "bayan_pitch",
+        "from_port_id": "kout",
+        "to_node_id": "membrane_3",
+        "to_port_id": "xQ"
+      },
+      {
+        "from_node_id": "membrane_impulse",
+        "from_port_id": "aenv",
+        "to_node_id": "membrane_4",
+        "to_port_id": "ain"
+      },
+      {
+        "from_node_id": "gamak",
+        "from_port_id": "kout",
+        "to_node_id": "membrane_4",
+        "to_port_id": "xfreq"
+      },
+      {
+        "from_node_id": "bayan_pitch",
+        "from_port_id": "kout",
+        "to_node_id": "membrane_4",
+        "to_port_id": "xQ"
+      },
+      {
+        "from_node_id": "membrane_1",
+        "from_port_id": "aout",
+        "to_node_id": "body",
+        "to_port_id": "a"
+      },
+      {
+        "from_node_id": "membrane_2",
+        "from_port_id": "aout",
+        "to_node_id": "body",
+        "to_port_id": "a"
+      },
+      {
+        "from_node_id": "membrane_3",
+        "from_port_id": "aout",
+        "to_node_id": "body",
+        "to_port_id": "b"
+      },
+      {
+        "from_node_id": "membrane_4",
+        "from_port_id": "aout",
+        "to_node_id": "body",
+        "to_port_id": "b"
+      },
+      {
+        "from_node_id": "bayan_pitch",
+        "from_port_id": "kout",
+        "to_node_id": "body_gain",
+        "to_port_id": "ksig"
+      },
+      {
+        "from_node_id": "amp_velocity_envelope",
+        "from_port_id": "kout",
+        "to_node_id": "dynamics",
+        "to_port_id": "kin"
+      },
+      {
+        "from_node_id": "dynamics",
+        "from_port_id": "aout",
+        "to_node_id": "output_pan2",
+        "to_port_id": "asig"
+      },
+      {
+        "from_node_id": "body",
+        "from_port_id": "aout",
+        "to_node_id": "output_pan2",
+        "to_port_id": "asig"
+      },
+      {
+        "from_node_id": "body_gain",
+        "from_port_id": "aout",
+        "to_node_id": "output_pan2",
+        "to_port_id": "asig"
+      },
+      {
+        "from_node_id": "hand",
+        "from_port_id": "aout",
+        "to_node_id": "output_pan2",
+        "to_port_id": "asig"
+      }
+    ],
+    "ui_layout": {
+      "audio_blocks": {
+        "main-output": true
+      },
+      "input_formulas": {
+        "bayan_pitch::a": {
+          "expression": "limit(hz, 46, 184)",
+          "inputs": [
+            {
+              "token": "hz",
+              "from_node_id": "pitch_cpsmidi",
+              "from_port_id": "kfreq"
+            }
+          ]
+        },
+        "gamak::b": {
+          "expression": "pow(2, depth * min(limit((t - 0.03) / 0.12, 0, 1), 1 - limit((t - 0.15) / 0.45, 0, 1) * 4.5 / 7 - limit(t - 0.6, 0, 1) * 2.5 / 7) / 12)",
+          "inputs": [
+            {
+              "token": "depth",
+              "from_node_id": "bend_depth",
+              "from_port_id": "iout"
+            },
+            {
+              "token": "t",
+              "from_node_id": "heel_time",
+              "from_port_id": "kres"
+            }
+          ]
+        },
+        "hand::asig": {
+          "expression": "n * env",
+          "inputs": [
+            {
+              "token": "n",
+              "from_node_id": "strike_noise",
+              "from_port_id": "aout"
+            },
+            {
+              "token": "env",
+              "from_node_id": "hand_decay",
+              "from_port_id": "aenv"
+            }
+          ]
+        },
+        "membrane_1::xfreq": {
+          "expression": "pitch * 1",
+          "inputs": [
+            {
+              "token": "pitch",
+              "from_node_id": "gamak",
+              "from_port_id": "kout"
+            }
+          ]
+        },
+        "membrane_1::xQ": {
+          "expression": "0.4549 * base * 1 * 0.748 * 1",
+          "inputs": [
+            {
+              "token": "base",
+              "from_node_id": "bayan_pitch",
+              "from_port_id": "kout"
+            }
+          ]
+        },
+        "membrane_2::xfreq": {
+          "expression": "pitch * 1.59",
+          "inputs": [
+            {
+              "token": "pitch",
+              "from_node_id": "gamak",
+              "from_port_id": "kout"
+            }
+          ]
+        },
+        "membrane_2::xQ": {
+          "expression": "0.4549 * base * 1.59 * 0.748 * 0.5",
+          "inputs": [
+            {
+              "token": "base",
+              "from_node_id": "bayan_pitch",
+              "from_port_id": "kout"
+            }
+          ]
+        },
+        "membrane_3::xfreq": {
+          "expression": "pitch * 2.14",
+          "inputs": [
+            {
+              "token": "pitch",
+              "from_node_id": "gamak",
+              "from_port_id": "kout"
+            }
+          ]
+        },
+        "membrane_3::xQ": {
+          "expression": "0.4549 * base * 2.14 * 0.748 * 0.35",
+          "inputs": [
+            {
+              "token": "base",
+              "from_node_id": "bayan_pitch",
+              "from_port_id": "kout"
+            }
+          ]
+        },
+        "membrane_4::xfreq": {
+          "expression": "pitch * 2.65",
+          "inputs": [
+            {
+              "token": "pitch",
+              "from_node_id": "gamak",
+              "from_port_id": "kout"
+            }
+          ]
+        },
+        "membrane_4::xQ": {
+          "expression": "0.4549 * base * 2.65 * 0.748 * 0.25",
+          "inputs": [
+            {
+              "token": "base",
+              "from_node_id": "bayan_pitch",
+              "from_port_id": "kout"
+            }
+          ]
+        },
+        "body::a": {
+          "expression": "fund + 0.35 * second / 1.59",
+          "inputs": [
+            {
+              "token": "fund",
+              "from_node_id": "membrane_1",
+              "from_port_id": "aout"
+            },
+            {
+              "token": "second",
+              "from_node_id": "membrane_2",
+              "from_port_id": "aout"
+            }
+          ]
+        },
+        "body::b": {
+          "expression": "0.2 * third / 2.14 + 0.12 * fourth / 2.65",
+          "inputs": [
+            {
+              "token": "third",
+              "from_node_id": "membrane_3",
+              "from_port_id": "aout"
+            },
+            {
+              "token": "fourth",
+              "from_node_id": "membrane_4",
+              "from_port_id": "aout"
+            }
+          ]
+        },
+        "body_gain::ksig": {
+          "expression": "12.5 * pow(base / 92, 0.4) / base",
+          "inputs": [
+            {
+              "token": "base",
+              "from_node_id": "bayan_pitch",
+              "from_port_id": "kout"
+            }
+          ]
+        },
+        "output_pan2::asig": {
+          "expression": "0.65 * amp * (body * gain + hand)",
+          "inputs": [
+            {
+              "token": "amp",
+              "from_node_id": "dynamics",
+              "from_port_id": "aout"
+            },
+            {
+              "token": "body",
+              "from_node_id": "body",
+              "from_port_id": "aout"
+            },
+            {
+              "token": "gain",
+              "from_node_id": "body_gain",
+              "from_port_id": "aout"
+            },
+            {
+              "token": "hand",
+              "from_node_id": "hand",
+              "from_port_id": "aout"
+            }
+          ]
+        }
+      }
+    },
+    "audio_interface": {
+      "role": "instrument",
+      "groups": [
+        {
+          "id": "main-output",
+          "name": "Stereo Output",
+          "direction": "output",
+          "layout": "stereo",
+          "ports": [
+            "left",
+            "right"
+          ],
+          "purpose": "main"
+        }
+      ],
+      "mainInput": null,
+      "mainOutput": "main-output",
+      "guided": true
+    },
+    "control_flow": {}
+  },
+  "sourcePatchId": "89f88ff3-f5cd-4e8d-8d58-257c5e5b596b",
+  "instrumentType": "percussion",
+  "isTemplate": false,
+  "alwaysOn": false
+}

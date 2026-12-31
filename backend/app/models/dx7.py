@@ -13,9 +13,11 @@ from pydantic import BaseModel, ConfigDict, Field, StringConstraints, field_vali
 DATA = Path(__file__).resolve().parents[1] / "data"
 DX7 = json.loads((DATA / "dx7.json").read_text())
 
-# Preserve seven-bit operator envelopes, scaling breakpoint and fine tuning.
+# Operator and pitch envelopes share the same four rates and four levels.
+# Keep all seven bits for SysEx export and limit table indices during synthesis.
 OP_MAX = tuple(DX7["operatorMax"])
-VOICE_MAX = OP_MAX * 6 + (99,) * 8 + (31, 7, 1, 99, 99, 99, 99, 1, 5, 7, 48) + (127,) * 10
+PITCH_ENVELOPE_MAX = OP_MAX[:8]
+VOICE_MAX = OP_MAX * 6 + PITCH_ENVELOPE_MAX + (31, 7, 1, 99, 99, 99, 99, 1, 5, 7, 48) + (127,) * 10
 MAX_DUMP_BYTES = 4104
 
 # Operators are stored in Yamaha wire order, OP6 first. One audible carrier.

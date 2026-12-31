@@ -70,6 +70,9 @@
               },
               {
                 "path": "instrument_design/sample_player_node.md"
+              },
+              {
+                "path": "instrument_design/singer_node.md"
               }
             ]
           },

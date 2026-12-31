@@ -69,6 +69,7 @@ it("keeps the native action and both CSD modes in one dialog", async () => {
   const source = screen.getByLabelText<HTMLSelectElement>("Event source");
   expect(Array.from(source.options, option => option.text)).toEqual(["SCORE (.csd)", "MIDI (.mid)"]);
   expect(source.value).toBe("score");
+  expect(screen.queryByLabelText("Singer audio format")).toBeNull();
   fireEvent.change(screen.getByRole("slider"), { target: { value: "4" } });
   fireEvent.click(screen.getByText("Export CSD"));
   await waitFor(() =>
@@ -217,4 +218,54 @@ it("reconnects after an interrupted poll and downloads a fresh result just once"
   expect(read).toHaveBeenCalledTimes(2);
   expect(download).toHaveBeenCalledTimes(1);
   expect(useTasks.getState().tasks[0].status).toBe("completed");
+});
+
+it("estimates unique vocal files and only omits them by explicit choice", async () => {
+  const { vocalTransfer } = await import("../lib/bundleImportExport");
+  const take = { digest: "d", size: 1048576 - 44 };
+  const vocals = vocalTransfer({
+    instruments: [{ singer: { voices: [{ bankId: "Test", version: "1" }] } }],
+    singerTakes: { selections: [take, take] }
+  });
+  expect(vocals).toEqual({ bytes: 1048576, voices: ["Test 1"] });
+  const { view, ...props } = setup();
+  view.rerender(<PerformanceExport {...props} vocals={vocals} />);
+  expect(screen.getByText("1.00 MiB")).toBeTruthy();
+  const choice = screen.getByLabelText<HTMLInputElement>(/Editable only/);
+  expect(choice.checked).toBe(false);
+  fireEvent.click(choice);
+  expect(screen.getByText("0 MiB")).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Export performance" }));
+  await waitFor(() => expect(props.native).toHaveBeenCalledWith(true));
+});
+
+it("can cancel a pending Singer CSD preparation", async () => {
+  const { view, ...props } = setup();
+  props.csd.mockImplementation((_mode, _options, signal: AbortSignal) =>
+    new Promise<void>((resolve) => signal.addEventListener("abort", () => resolve()))
+  );
+  view.rerender(<PerformanceExport {...props} vocals={{ bytes: 100, voices: ["Test"] }} />);
+  fireEvent.click(screen.getByText("Csound"));
+  fireEvent.click(screen.getByText("Export CSD"));
+  fireEvent.click(screen.getAllByRole("button", { name: "Cancel" }).find((b) => !b.hasAttribute("disabled") && !b.closest("fieldset"))!);
+  await waitFor(() => expect(props.csd.mock.calls[0][2].aborted).toBe(true));
+});
+
+it.each(["score", "midiFile"] as const)("submits the Singer format for %s and resets on reopen", async mode => {
+  const { view, ...props } = setup();
+  const vocals = { bytes: 0, voices: ["Solo"] };
+  view.rerender(<PerformanceExport {...props} vocals={vocals} />);
+  fireEvent.click(screen.getByText("Csound"));
+  const format = () => screen.getByLabelText<HTMLSelectElement>("Singer audio format");
+  expect(format().value).toBe("wav");
+  expect(Array.from(format().options, option => option.value)).toEqual(["wav", "flac", "opus", "mp3"]);
+  fireEvent.change(format(), { target: { value: "opus" } });
+  fireEvent.change(screen.getByLabelText("Event source"), { target: { value: mode } });
+  fireEvent.click(screen.getByText("Export CSD"));
+  await waitFor(() => expect(props.csd).toHaveBeenCalledWith(
+    mode, expect.objectContaining({ singerAudioFormat: "opus" }), expect.any(AbortSignal)
+  ));
+  view.rerender(<PerformanceExport {...props} vocals={vocals} open={false} />);
+  view.rerender(<PerformanceExport {...props} vocals={vocals} />);
+  expect(format().value).toBe("wav");
 });

@@ -125,6 +125,11 @@ change controls or refresh idle retention. The fixed Perform status line suspend
 when hidden and rejects stale session responses. Its counters are separate from worklet
 underruns and render/audio ratios; they do not control admission or playback timing.
 
+When `renderer.fallback_reason` is `capacity_unknown`, session and engine stats responses
+include the failed probe’s exception and resource path when available in `renderer.capacity_error`
+(up to 512 characters). Other selections return `null` for that field. The full probe history
+stays on the server.
+
 The facade drains parent events and controls once per block and maps partition meters to the
 canonical mixer identities. Live preparation, auditions and device commands use the existing
 parent boundary queue, including while PCM requests pause. Explicit Stop/delete/shutdown signal
@@ -592,6 +597,76 @@ for CLI transactions, history, exports, verification and package identity.
 Because this is a standard FastAPI app, `/docs`, `/redoc`, and `/openapi.json` are also available unless disabled elsewhere.
 
 ## Endpoint Reference
+
+### Singer and prepared takes
+
+The [Score API](backend/app/api/singer.py) operates on a single authored pad. The app alone connects to the renderer’s Unix socket. There is no public job proxy. The service uses CPU inference and has no access to project files. Keep the two [image revisions](documentation/docker_images.md#qualify-singer-before-tagging) together.
+
+| Endpoint | Contract |
+| --- | --- |
+| `GET /api/singer/status` | Reports `disabled`, `unavailable`, `protocol_mismatch`, `missing_bank`, `invalid_bank` or `ready`. A reachable service includes a busy flag. Health does not imply an installed model. |
+| `POST /api/singer/harmony/preview` | Resolve one working Score pattern and optional note-only reference with the shared pitch planner. Echo the revision, fingerprint, provisional flag, active banks and source-relative spans. No audio asset, renderer, cache or session is required. |
+| `GET /api/singer/voices` | Installed, versioned profiles with language, alphabet and control support. |
+| `POST /api/singer/pronounce` and `/review` | Preview syllables and check compatibility. No neural jobs. |
+| `POST /api/singer/prepare` | Supply the patch ID, bound Score track with one pad, tempo and optional instance settings, selections and progress token. Returns phrase alignment, warnings, selected digests and counts. `saved_only` returns an empty list on a selection miss. Disconnect to cancel this request. |
+| `GET /api/singer/progress/{token}` | Completed and total members for the pending request. No private renderer identifiers. |
+| `GET /api/singer/takes/{key}/{identity}` | Verified selected stereo WAV by input key and audio digest, or 404. |
+
+A Singer guide is one authored Score or melodic step pattern. [Reference and voicing rules](specifications/singer-harmony/implementation-record.md#reference-patterns-and-voice-leading) cover selection, timing, deletion and take reuse. For standalone preparation send a single note-only `reference_score` or `reference_track` matching the pinned track and pattern. Runtime and offline CSD preparation look up the guide in their sequencer snapshot. Never resolve by name or channel.
+
+Optional rack [Singer Harmony](specifications/singer-harmony/implementation-record.md) v1 settings derive up to four sections before submission. Each resolved section carries per-segment pitches, ordinal banks per member and a level. The private service advertises `harmony: 1` on health. A missing capability prevents new harmony renders. Saved takes and legacy unison inputs keep the original protocol, manifest and snapshot versions.
+
+Individual editing uses [member timelines](specifications/singer-harmony/implementation-record.md#individual-singers). Preview includes active member IDs, spans for edited singer notes and predicted neural passes by phrase. New synthesis with private variants or solo cuts requires `harmonyMembers: 1`. Matching saved audio works offline.
+
+[Part expression](specifications/singer-harmony/implementation-record.md#part-expression) filters controls per voice and leaves incompatible pronunciation subject to review. Only different expressions for sections sharing a bank require the private renderer capability `harmonyExpression: 1` for new audio.
+
+A Singer v1 syllable may set `startPosition` to an integer from 0 to 9,999 in
+ten-thousandths of its first note’s sounding duration. Omission means zero.
+Repeated links to one note require strictly increasing positions in lyric order.
+A continuation occupies position zero and a silent note excludes all links.
+A syllable without a note cannot have a nonzero start. The phrase planner ends
+each segment at the next attack or note release, sampling note expression over
+that interval. The Score notes and MIDI retain their original IDs and durations.
+Older readers reject the optional field, so use matching versions for timed lyrics.
+
+The editor reserves one acoustic frame (512 samples at 44.1 kHz) for a new
+continuation. Preparation checks the rounded phrase-relative boundaries of
+existing holds, including the lead-in. When a shared continuation occupies
+zero frames, the next syllable takes the whole prefix before expression
+slicing and take lookup. Independent attacks and complete notes remain intact.
+Optional Score `track_name` and pad `pattern_name` identify errors and stay
+outside the take key. Renderer timing indices refer to segments, while
+pronunciation indices refer to words.
+
+During pronunciation lookup, a single automatic syllable held over multiple
+notes can expand to one syllable per note when every active bank returns
+exactly that count for the word. Other mismatches still require editing.
+Keep the authored plan key for offline selection and session reuse. The
+renderer verifies a separate key over the resolved plan, with the same
+syllable indices across all banks. Pitches, timing and expression stay intact.
+
+An expression row may list the curve names in `splines`. Each entry must be unique
+and refer to an existing pitch, dynamics, breathiness or tension curve in that row.
+The saved points are anchors. During phrase preparation the planner samples the
+controller Catmull–Rom spline within the control bounds, retaining every anchor
+within the renderer’s 64-point limit before splitting syllables. Unchanged linear
+curves retain their interpolation and existing take keys. The renderer receives
+ordinary point lists. Earlier readers reject rows containing `splines`.
+
+Optional `vocals.phraseExpression` entries store `noteIds`, one curve `control`
+and sparse `points`. A note belongs to at most one phrase curve per control.
+The same point limits apply to both layers. Positions span the first audible
+member’s start to the last member’s release, including rests. Preparation
+samples the spline once before slicing it at note and syllable boundaries,
+even across render groups. Add local offsets, clamp to the control bounds
+and limit the combined samples to 64 per segment. Vibrato remains note-local.
+An unsupported phrase control is reviewed under the first stored note ID,
+together with any local adjustment to the same control there. Earlier readers
+reject `phraseExpression`.
+
+Both performance CSD endpoints accept `singerAudioFormat` at the request root. The default `wav` writes 48 kHz stereo float32 directly. After slicing, fades and PCM deduplication, FFmpeg encodes each unique phrase once for `flac` (24-bit), `opus` (Ogg, 160 kbps) or `mp3` (256 kbps). Numeric `soundin.N` references stay unchanged. Compressed packages list the source PCM and encoded file hashes separately. Storage checks still budget for uncompressed audio. Audio render jobs always use float WAV phrases.
+
+Release and local builds enable Singer authoring by default. Building the app with `--build-arg SINGER_AUTHORING=0` sets both `VITE_SINGER_AUTHORING=0` for the frontend build and `ORCHESTRON_SINGER_AUTHORING=0` for the backend. This disables renderer access and the vocal and choir editors. Existing native data, saved takes and CSD export remain readable. A bank or socket failure does not invalidate a stored selection. See [rehearsal and dependency handling](INSTALL.docker.md#rehearse-offline) and [clock ownership](CLOCK_OWNERS.md#prepared-singer-audio).
 
 ### Health, Hosting, and Static Content
 
@@ -1292,13 +1367,17 @@ Optional top-level `markovPresets` is editor metadata like arranger history. Per
 ### Snapshot formats
 
 Performance config, app-state recovery, clip model and native bundle envelope have
-independent version fields. Performance readers accept v1–40 and recovery readers
-accept v1–22. Writers choose the first applicable row, so a project with a DX7
+independent version fields. Performance readers accept v1–44 and recovery readers
+accept v1–26. Writers choose the first applicable row, so a project with a DX7
 cartridge and a v6 arrangement uses performance v30. Feature headings below
 identify the format in which a feature first appeared.
 
 | Highest applicable feature | Performance config | App-state recovery |
 | --- | ---: | ---: |
+| [Part expression](specifications/singer-harmony/implementation-record.md#part-expression), clip v16 or retained expression override history | 44 | 26 |
+| Individual singer edits, melody-only lineups, member priority, clip v15 or retained member history | 43 | 25 |
+| Editable Singer parts, dormant lineups and pattern edits, including clip v14 and retained history | 42 | 24 |
+| [Singer](specifications/singer/phase-1.md) Score data, clip v13, rack settings or selected takes, including reversible history | 41 | 23 |
 | Continuous CC mappings or a nondefault effect channel, including reversible history | 40 | 22 |
 | Controller startup reset suppressed, including reversible history | 39 | 21 |
 | Mixer MIDI assignments or a nondefault mixer MIDI channel | 38 | 20 |

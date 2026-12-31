@@ -22,7 +22,28 @@ block change, buffering change or renderer-default change is involved.
   Zero/time-derived or unprovable seeds retain fallback. Genuine engine-global random users
   (including the drumkit's noise) remain colocated. No seed values or note order are rewritten.
 
-## Cache capacity
+## Fixed GEN tables (capability v8)
+
+The GEN editor emits a constant argument list for structured numeric GEN10 and
+GEN20. In `ftgenonce` mode with table number zero, these producers use the same
+size, opcode and read-only handle checks as standalone `ftgenonce`. The compiler
+can replicate the built-in sine table 1 when it has only fixed readers. Other
+numeric references, dynamic references or writers restore the shared table
+domain for the fixed producers. Unproven standalone handles still require single
+rendering. The canonical orchestra and random stream ownership stay unchanged.
+
+Each fixed producer reserves one table including its guard point and 4 KiB
+of metadata. In a worker that also has variable producers, add one ID per fixed
+producer to the variable cache limit. Budget an extra largest variable entry
+per fixed producer because a variable allocation may use that ID before the
+fixed producer first runs.
+
+The [Dronie Boy regression](../../backend/tests/test_grain_partitioning.py)
+keeps the two reeds and drums together, separates the sine-table instrument,
+and renders Master in a third worker. It checks native samples, meters and
+persistent worker PCM at coordination sizes of 32, 256 and 1024 frames.
+
+## Variable cache capacity
 
 Unlike a temporary table, `ftgenonce` retains each unique argument tuple until engine cleanup.
 Pitch-dependent formulas and live controller edits can create further entries. Reserve 512
@@ -32,7 +53,8 @@ conservative estimate is included in normal cgroup admission.
 
 Only internal partition lowering appends an init-time automatic-table-ID limit after each
 `ftgenonce`. Csound 6 allocates automatic IDs from 101; with no other unproven table domain,
-`100 + producers_in_worker * 512` bounds the cache. `exitnow 1` on exhaustion returns failure
+`100 + sample_tables + fixed_producers + variable_producers * 512` bounds the
+automatic IDs in each worker. `exitnow 1` on exhaustion returns failure
 to the native owner. The existing coordinator withholds the failing request, reaps workers,
 and retains next-start single fallback. Tables are never evicted or overwritten under active
 voices. Canonical single/LIVE/OFFLINE CSDs contain no new guard.

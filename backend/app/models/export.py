@@ -66,6 +66,14 @@ class ExportPerformanceEffectRoute(BaseModel):
 
 
 class ExportPerformanceInstrumentAssignment(BaseModel):
+    @field_validator("singer")
+    @classmethod
+    def validate_singer(cls, value):
+        from backend.app.models.singer import singer_config
+        return singer_config(value) if value is not None else None
+
+    singer: dict | None = Field(default=None, exclude_if=lambda value: value is None)
+
     controller_midi_channel: ControllerMidiChannel = Field(default="auto", alias="controllerMidiChannel",
                                                            exclude_if=lambda value: value == "auto")
     dx7_banks: Dx7Banks = Field(default_factory=dict, alias="dx7Banks", exclude_if=lambda banks: not banks)
@@ -88,18 +96,30 @@ class ExportPerformanceInstrumentAssignment(BaseModel):
 
 
 class ExportPerformanceConfig(BaseModel):
+    @field_validator("singer_takes")
+    @classmethod
+    def validate_singer_takes(cls, value):
+        from backend.app.models.singer import take_manifest
+        return take_manifest(value) if value is not None else None
+
     @model_validator(mode="before")
     @classmethod
     def validate_scores(cls, value):
         from backend.app.models.score_validation import validate_authored_scores
         from backend.app.models.clip_validation import validate_authored_clips
+        if isinstance(value, dict) and "singer_takes" in value:
+            if "singerTakes" in value:
+                raise ValueError("Duplicate Singer take manifests.")
+            value = dict(value)
+            value["singerTakes"] = value.pop("singer_takes")
         return validate_authored_samples(validate_authored_clips(validate_authored_scores(value)))
 
     engine_config: EngineConfig = Field(default_factory=EngineConfig, alias="engineConfig")
+    singer_takes: dict | None = Field(default=None, alias="singerTakes", exclude_if=lambda value: value is None)
     sample_assets: SampleAssets = Field(default_factory=dict, alias="sampleAssets", exclude_if=lambda value: not value)
     audio_graph: AudioGraph | None = Field(default=None, alias="audioGraph")
     mixer: MixerState = Field(default_factory=MixerState)
-    version: int = Field(default=1, ge=1, le=40)
+    version: int = Field(default=1, ge=1, le=44)
 
     def controller_channels(self):
         from backend.app.models.performance_controller import automatic_channels
@@ -185,6 +205,10 @@ class PerformanceCsdExportRequest(BaseModel):
     performance_export: PerformanceExportPayload = Field(alias="performanceExport")
     sequencer_config: SessionSequencerConfigRequest = Field(alias="sequencerConfig")
     event_source: Literal["midiFile", "score"] = Field(default="midiFile", alias="eventSource")
+    singer_audio_format: Literal["wav", "flac", "opus", "mp3"] = Field(
+        default="wav", alias="singerAudioFormat",
+        description="Dry Singer phrases only. Float WAV, 24-bit FLAC, Ogg Opus at 160 kbps or MP3 at 256 kbps.",
+    )
     remove_unused_branches: bool = Field(default=False, alias="removeUnusedBranches", strict=True,
                                          description="Omit provably unused instrument branches in SCORE exports.")
     samples_in_subfolder: bool = Field(

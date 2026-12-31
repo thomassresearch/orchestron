@@ -64,18 +64,21 @@ Choose a name to open its guide or select the category to compare related instru
 | [Roland TR808](roland_tr808.md) | [Drums and Percussion](categories/drums.md) |
 | [Rubber Core FM Bass](rubber_core_fm_bass.md) | [Bass](categories/bass.md) |
 | [Sample Player](sample_player_instrument.md) | [Samplers and Templates](categories/samplers_templates.md) |
+| [Solo Singer](solo_singer.md) | [Samplers and Templates](categories/samplers_templates.md) |
 | [Steel String Guitar — Independent Plucks](steel_string_independent_plucks.md) | [Guitars and Wind Instruments](categories/guitars_winds.md) |
 | [Steel String Guitar — Legato](legato_instruments.md) | [Guitars and Wind Instruments](categories/guitars_winds.md) |
 | [Steel String Guitar — Physical Model](../instrument_design/steel_string_waveguide.md) | [Guitars and Wind Instruments](categories/guitars_winds.md) |
 | [Steel String Guitar — Polyphonic](steel_string_polyphonic.md) | [Guitars and Wind Instruments](categories/guitars_winds.md) |
 | [Synth Bass](synth_bass.md) | [Bass](categories/bass.md) |
 | [Synth Pad](synth_pad.md) | [Pads and Atmospheres](categories/pads.md) |
+| [Tabla](tabla.md) | [Drums and Percussion](categories/drums.md) |
 | [TB303](tb303.md) | [Bass](categories/bass.md) |
 | [TB303 Style Bass](tb303_style_bass.md) | [Bass](categories/bass.md) |
 | [TB303 Using VCO](tb303_using_vco.md) | [Bass](categories/bass.md) |
 | [Tenor Saxophone — Expressive Legato](tenor_saxophone.md) | [Guitars and Wind Instruments](categories/guitars_winds.md) |
 | [The Real TB303](the_real_tb303.md) | [Bass](categories/bass.md) |
 | [Undertow Motion Pad](undertow_motion_pad.md) | [Pads and Atmospheres](categories/pads.md) |
+| [Veil · Comb Swarm](veil_comb_swarm.md) | [Pads and Atmospheres](categories/pads.md) |
 | [World Drumkit](world_drumkit.md) | [Drums and Percussion](categories/drums.md) |
 <!-- manual-contents:end -->
 

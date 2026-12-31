@@ -5,7 +5,7 @@ import type { Clip, ClipArrangement, ClipLane, LaneTiming, OccurrenceTarget } fr
 import { definitionMap, type ContentItem } from "./model";
 
 export type ClipChange = { kind: "added" | "deleted" | "moved" | "edited"; clip: Clip; before?: Clip; linked: boolean };
-export type LaneChanges = { clips: Map<string, ClipChange>; definitions: Set<string>; reordered: boolean };
+export type LaneChanges = { clips: Map<string, ClipChange>; definitions: Set<string>; removedPatterns?: { id: string; name: string }[]; reordered: boolean };
 const equal = (a: unknown, b: unknown) => equalContent(a, b, true);
 
 function changedDefinitions(before: ClipLane, after: ClipLane) {
@@ -18,7 +18,10 @@ function changedDefinitions(before: ClipLane, after: ClipLane) {
   // Group depth is bounded, independent of the number of loop passes.
   for (const kind of ["group", "supergroup"] as const)
     for (const d of after.definitions) if (d.kind === kind && uses(d.children, changed)) changed.add(d.id);
-  return changed;
+  const remaining = definitionMap(after);
+  const removedPatterns = before.definitions.flatMap(d =>
+    d.kind === "pattern" && !remaining.has(d.id) ? [{ id: d.id, name: d.name }] : []);
+  return { definitions: changed, removedPatterns };
 }
 function uses(items: ContentItem[], ids: Set<string>) { return items.some(i => "definitionId" in i && ids.has(i.definitionId)); }
 export function arrangementImpact(before: ClipArrangement, after: ClipArrangement, timings: LaneTiming = {}) {
@@ -28,7 +31,7 @@ export function arrangementImpact(before: ClipArrangement, after: ClipArrangemen
   for (const [index, lane] of after.lanes.entries()) {
     const previous = before.lanes.find(l => l.id === lane.id);
     if (!previous) continue;
-    const definitions = changedDefinitions(previous, lane), clips = new Map<string, ClipChange>();
+    const { definitions, removedPatterns } = changedDefinitions(previous, lane), clips = new Map<string, ClipChange>();
     const sharedClips = new Set<string>();
     if (definitions.size) {
       const relations = definitionRelationships(previous, timings[lane.id]);
@@ -49,7 +52,9 @@ export function arrangementImpact(before: ClipArrangement, after: ClipArrangemen
     }
     for (const old of saved.values()) clips.set(old.id, { kind: "deleted", clip: old, before: old, linked: false });
     const reordered = before.lanes[index]?.id !== lane.id;
-    if (clips.size || definitions.size || reordered) lanes.set(lane.id, { clips, definitions, reordered });
+    if (clips.size || definitions.size || reordered || removedPatterns.length) {
+      lanes.set(lane.id, { clips, definitions, reordered, removedPatterns });
+    }
   }
   return lanes;
 }

@@ -76,6 +76,9 @@ function differs(current: PerformanceBaseline, saved: PerformanceBaseline) {
   if (rack !== originalRack && (!equalContent(performanceInstruments(rack), performanceInstruments(originalRack)) ||
       !equalContent(sampleManifest(rack), sampleManifest(originalRack)))) return true;
   if (current.sequencer === saved.sequencer) return false;
+  // Selected recordings serialize beside the sequencer. Preparing an unchanged
+  // Score still creates a saveable asset, without changing its playback revision.
+  if (!equalContent(current.sequencer.singerTakes, saved.sequencer.singerTakes)) return true;
   if (!equalContent(current.sequencer.timing, saved.sequencer.timing) ||
       !equalContent(current.sequencer.clipArrangement, saved.sequencer.clipArrangement, true)) return true;
   return !equalContent(musicalContent(current), musicalContent(saved), true);

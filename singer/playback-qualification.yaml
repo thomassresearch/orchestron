@@ -1,0 +1,6 @@
+# Disposable app overlay. Use with qualification.yaml and a separate Compose project.
+services:
+  orchestron:
+    image: orchestron:phase3
+    environment:
+      ORCHESTRON_SINGER_PLAYBACK: "1"

@@ -43,6 +43,7 @@ def test_v2_uses_all_visible_parents_affinity_cpuset_and_memory_high():
     files["/cg/tenant/session/memory.high"] = str(768 * MIB)
     result = detect(files)
     assert result.known and result.effective_cpus == 4.5
+    assert result.error is None
     assert result.memory_available == 512 * MIB
     assert result.throttling[0] == ("/cg/tenant/session", 40, 2)
     assert any("quota=450000" in item for item in result.provenance)
@@ -60,6 +61,22 @@ def test_missing_unreadable_or_malformed_capacity_fails_closed(missing, value):
     result = detect(files)
     assert not result.known and result.effective_cpus <= 1
     assert "capacity unknown" in result.provenance[-1]
+    failed_path = "/cg/tenant/cpuset.cpus" if missing == "cpuset.cpus.effective" and value is None else path
+    assert failed_path in result.error
+    if value is None:
+        assert "FileNotFoundError" in result.error
+    elif isinstance(value, PermissionError):
+        assert "PermissionError: denied" in result.error
+    else:
+        assert "ValueError" in result.error
+
+
+def test_capacity_error_does_not_include_probe_history_or_unbounded_messages():
+    files = v2()
+    files["/cg/tenant/memory.high"] = PermissionError("denied\n" + "x" * 1000)
+    error = detect(files).error
+    assert error.startswith("/cg/tenant/memory.high: PermissionError: denied ")
+    assert len(error) == 512 and "\n" not in error
 
 
 def test_namespaced_mount_at_nonstandard_escaped_path_and_root_membership():

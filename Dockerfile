@@ -1,3 +1,5 @@
+# Release and local builds share this default. Set to 0 for a playback-only app.
+ARG SINGER_AUTHORING=1
 FROM node:24.23.0-bookworm AS frontend-build
 WORKDIR /build/frontend
 COPY frontend/package.json frontend/package-lock.json ./
@@ -10,7 +12,8 @@ COPY backend/app/data/fm6.json backend/app/data/dx7.json backend/app/data/dx7-pr
 # TypeScript checks frontend tests too, including their shared fixture imports.
 COPY backend/tests/fixtures/ ../backend/tests/fixtures/
 ARG VITE_CLIP_ARRANGER=1
-RUN npm run build
+ARG SINGER_AUTHORING
+RUN VITE_SINGER_AUTHORING="$SINGER_AUTHORING" npm run build
 
 FROM python:3.13-slim-bookworm AS backend-base
 ENV PYTHONDONTWRITEBYTECODE=1 \
@@ -75,6 +78,10 @@ COPY backend ./backend
 RUN VISUALCSOUND_BUILD_CYTHON=required uv sync --frozen --no-dev --no-editable
 
 FROM backend-base AS app
+ARG SINGER_AUTHORING
+ENV ORCHESTRON_SINGER_AUTHORING=${SINGER_AUTHORING}
+# Either service may initialize the empty named socket volume first.
+RUN install -d -m 0750 -o 10001 -g 10001 /run/orchestron-singer
 WORKDIR /app
 COPY pyproject.toml uv.lock README.md hatch_build.py ./
 COPY backend ./backend

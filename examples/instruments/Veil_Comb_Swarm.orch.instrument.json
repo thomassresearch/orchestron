@@ -1,0 +1,1564 @@
+{
+  "name": "Veil · Comb Swarm",
+  "description": "Hold C2 (MIDI 36) or a fifth above it. Three noise bands feed six tuned waveguides, with odd and even harmonics weighted across the stereo field. Raise Feedback to bring out the ringing pitch. Overtones scans the exciter, Spread detunes the upper combs and Formant colours the stereo output. Adapted from Veil, bank 2 voice 5 (instrument 45).\n\nAdapted from https://github.com/uglifruit/nebulae-unbound/blob/a85d81723ec880683729ab8a6faa1b48da923c20/instr/veil.instr\n\nMIT License\n\nCopyright (c) 2026 NebulaePD contributors\n\nPermission is hereby granted, free of charge, to any person obtaining a copy\nof this software and associated documentation files (the \"Software\"), to deal\nin the Software without restriction, including without limitation the rights\nto use, copy, modify, merge, publish, distribute, sublicense, and/or sell\ncopies of the Software, and to permit persons to whom the Software is\nfurnished to do so, subject to the following conditions:\n\nThe above copyright notice and this permission notice shall be included in all\ncopies or substantial portions of the Software.\n\nTHE SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR\nIMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,\nFITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE\nAUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER\nLIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,\nOUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE\nSOFTWARE.",
+  "schema_version": 1,
+  "graph": {
+    "nodes": [
+      {
+        "id": "pitch_cpsmidi",
+        "opcode": "cpsmidi",
+        "params": {},
+        "position": {
+          "x": 20.0,
+          "y": 50.0
+        }
+      },
+      {
+        "id": "velocity_scale_const",
+        "opcode": "const_i",
+        "params": {
+          "value": 1.0
+        },
+        "position": {
+          "x": 30.0,
+          "y": 830.0
+        }
+      },
+      {
+        "id": "velocity_ampmidi",
+        "opcode": "ampmidi",
+        "params": {},
+        "position": {
+          "x": 340.0,
+          "y": 830.0
+        }
+      },
+      {
+        "id": "env_attack_const",
+        "opcode": "const_i",
+        "params": {
+          "value": 0.32
+        },
+        "position": {
+          "x": 30.0,
+          "y": 990.0
+        }
+      },
+      {
+        "id": "env_decay_const",
+        "opcode": "const_i",
+        "params": {
+          "value": 0.005
+        },
+        "position": {
+          "x": 30.0,
+          "y": 1135.0
+        }
+      },
+      {
+        "id": "env_sustain_const",
+        "opcode": "const_i",
+        "params": {
+          "value": 1
+        },
+        "position": {
+          "x": 30.0,
+          "y": 1280.0
+        }
+      },
+      {
+        "id": "env_release_const",
+        "opcode": "const_i",
+        "params": {
+          "value": 0.8
+        },
+        "position": {
+          "x": 30.0,
+          "y": 1425.0
+        }
+      },
+      {
+        "id": "amp_madsr",
+        "opcode": "madsr",
+        "params": {},
+        "position": {
+          "x": 340.0,
+          "y": 1040.0
+        }
+      },
+      {
+        "id": "amp_velocity_envelope",
+        "opcode": "k_mul",
+        "params": {},
+        "position": {
+          "x": 710.0,
+          "y": 1100.0
+        }
+      },
+      {
+        "id": "strike_noise",
+        "opcode": "noise",
+        "params": {
+          "beta": 0,
+          "amp": 0.5
+        },
+        "position": {
+          "x": 380.0,
+          "y": 550.0
+        }
+      },
+      {
+        "id": "output_left",
+        "opcode": "outleta",
+        "params": {
+          "sname": "left"
+        },
+        "position": {
+          "x": 3040.0,
+          "y": 650.0
+        }
+      },
+      {
+        "id": "output_right",
+        "opcode": "outleta",
+        "params": {
+          "sname": "right"
+        },
+        "position": {
+          "x": 3040.0,
+          "y": 850.0
+        }
+      },
+      {
+        "id": "overtones",
+        "opcode": "perf_controller",
+        "params": {
+          "label": "Overtones",
+          "controller_type": "float",
+          "min": 0,
+          "max": 1,
+          "default": 0.35,
+          "scale": "linear"
+        },
+        "position": {
+          "x": 20.0,
+          "y": 260.0
+        }
+      },
+      {
+        "id": "spread",
+        "opcode": "perf_controller",
+        "params": {
+          "label": "Spread",
+          "controller_type": "float",
+          "min": 0,
+          "max": 1,
+          "default": 0.35,
+          "scale": "linear"
+        },
+        "position": {
+          "x": 1030.0,
+          "y": 5.0
+        }
+      },
+      {
+        "id": "feedback",
+        "opcode": "perf_controller",
+        "params": {
+          "label": "Feedback",
+          "controller_type": "float",
+          "min": 0.55,
+          "max": 0.99,
+          "default": 0.72,
+          "scale": "linear"
+        },
+        "position": {
+          "x": 705.0,
+          "y": 1020.0
+        }
+      },
+      {
+        "id": "formant",
+        "opcode": "perf_controller",
+        "params": {
+          "label": "Formant",
+          "controller_type": "float",
+          "min": 0,
+          "max": 1,
+          "default": 0.45,
+          "scale": "linear"
+        },
+        "position": {
+          "x": 1710.0,
+          "y": 1410.0
+        }
+      },
+      {
+        "id": "root",
+        "opcode": "k_mul",
+        "params": {
+          "b": 1
+        },
+        "position": {
+          "x": 370.0,
+          "y": 80.0
+        }
+      },
+      {
+        "id": "bank",
+        "opcode": "k_mul",
+        "params": {},
+        "position": {
+          "x": 370.0,
+          "y": 295.0
+        }
+      },
+      {
+        "id": "band_1",
+        "opcode": "resonx",
+        "params": {
+          "inumlayer": 1,
+          "iscl": 2
+        },
+        "position": {
+          "x": 700.0,
+          "y": 15.0
+        }
+      },
+      {
+        "id": "band_2",
+        "opcode": "resonx",
+        "params": {
+          "inumlayer": 1,
+          "iscl": 2
+        },
+        "position": {
+          "x": 700.0,
+          "y": 340.0
+        }
+      },
+      {
+        "id": "band_3",
+        "opcode": "resonx",
+        "params": {
+          "inumlayer": 1,
+          "iscl": 2
+        },
+        "position": {
+          "x": 700.0,
+          "y": 665.0
+        }
+      },
+      {
+        "id": "injection",
+        "opcode": "upsamp",
+        "params": {},
+        "position": {
+          "x": 1040.0,
+          "y": 945.0
+        }
+      },
+      {
+        "id": "excitation",
+        "opcode": "a_mul",
+        "params": {},
+        "position": {
+          "x": 1040.0,
+          "y": 610.0
+        }
+      },
+      {
+        "id": "comb_1",
+        "opcode": "wguide1",
+        "params": {
+          "kcutoff": 10000
+        },
+        "position": {
+          "x": 1380.0,
+          "y": 10.0
+        }
+      },
+      {
+        "id": "comb_2",
+        "opcode": "wguide1",
+        "params": {
+          "kcutoff": 10000
+        },
+        "position": {
+          "x": 1380.0,
+          "y": 280.0
+        }
+      },
+      {
+        "id": "comb_3",
+        "opcode": "wguide1",
+        "params": {
+          "kcutoff": 10000
+        },
+        "position": {
+          "x": 1380.0,
+          "y": 550.0
+        }
+      },
+      {
+        "id": "comb_4",
+        "opcode": "wguide1",
+        "params": {
+          "kcutoff": 10000
+        },
+        "position": {
+          "x": 1380.0,
+          "y": 820.0
+        }
+      },
+      {
+        "id": "comb_5",
+        "opcode": "wguide1",
+        "params": {
+          "kcutoff": 10000
+        },
+        "position": {
+          "x": 1380.0,
+          "y": 1090.0
+        }
+      },
+      {
+        "id": "comb_6",
+        "opcode": "wguide1",
+        "params": {
+          "kcutoff": 10000
+        },
+        "position": {
+          "x": 1380.0,
+          "y": 1360.0
+        }
+      },
+      {
+        "id": "dynamics",
+        "opcode": "k_to_a",
+        "params": {},
+        "position": {
+          "x": 1060.0,
+          "y": 1340.0
+        }
+      },
+      {
+        "id": "vowel",
+        "opcode": "k_mul",
+        "params": {
+          "b": 280
+        },
+        "position": {
+          "x": 2050.0,
+          "y": 1450.0
+        }
+      },
+      {
+        "id": "left_drive",
+        "opcode": "tanh",
+        "params": {},
+        "position": {
+          "x": 1720.0,
+          "y": 335.0
+        }
+      },
+      {
+        "id": "left_width",
+        "opcode": "mix2",
+        "params": {},
+        "position": {
+          "x": 2050.0,
+          "y": 335.0
+        }
+      },
+      {
+        "id": "left_vowel_1",
+        "opcode": "butterbp",
+        "params": {},
+        "position": {
+          "x": 2400.0,
+          "y": 10.0
+        }
+      },
+      {
+        "id": "left_vowel_2",
+        "opcode": "butterbp",
+        "params": {},
+        "position": {
+          "x": 2400.0,
+          "y": 280.0
+        }
+      },
+      {
+        "id": "left_vowel_3",
+        "opcode": "butterbp",
+        "params": {},
+        "position": {
+          "x": 2400.0,
+          "y": 550.0
+        }
+      },
+      {
+        "id": "left_level",
+        "opcode": "a_mul",
+        "params": {},
+        "position": {
+          "x": 2730.0,
+          "y": 350.0
+        }
+      },
+      {
+        "id": "right_drive",
+        "opcode": "tanh",
+        "params": {},
+        "position": {
+          "x": 1720.0,
+          "y": 990.0
+        }
+      },
+      {
+        "id": "right_width",
+        "opcode": "mix2",
+        "params": {},
+        "position": {
+          "x": 2050.0,
+          "y": 990.0
+        }
+      },
+      {
+        "id": "right_vowel_1",
+        "opcode": "butterbp",
+        "params": {},
+        "position": {
+          "x": 2400.0,
+          "y": 820.0
+        }
+      },
+      {
+        "id": "right_vowel_2",
+        "opcode": "butterbp",
+        "params": {},
+        "position": {
+          "x": 2400.0,
+          "y": 1090.0
+        }
+      },
+      {
+        "id": "right_vowel_3",
+        "opcode": "butterbp",
+        "params": {},
+        "position": {
+          "x": 2400.0,
+          "y": 1360.0
+        }
+      },
+      {
+        "id": "right_level",
+        "opcode": "a_mul",
+        "params": {},
+        "position": {
+          "x": 2730.0,
+          "y": 1070.0
+        }
+      }
+    ],
+    "connections": [
+      {
+        "from_node_id": "velocity_scale_const",
+        "from_port_id": "iout",
+        "to_node_id": "velocity_ampmidi",
+        "to_port_id": "iscal"
+      },
+      {
+        "from_node_id": "env_attack_const",
+        "from_port_id": "iout",
+        "to_node_id": "amp_madsr",
+        "to_port_id": "iatt"
+      },
+      {
+        "from_node_id": "env_decay_const",
+        "from_port_id": "iout",
+        "to_node_id": "amp_madsr",
+        "to_port_id": "idec"
+      },
+      {
+        "from_node_id": "env_sustain_const",
+        "from_port_id": "iout",
+        "to_node_id": "amp_madsr",
+        "to_port_id": "islev"
+      },
+      {
+        "from_node_id": "env_release_const",
+        "from_port_id": "iout",
+        "to_node_id": "amp_madsr",
+        "to_port_id": "irel"
+      },
+      {
+        "from_node_id": "velocity_ampmidi",
+        "from_port_id": "iamp",
+        "to_node_id": "amp_velocity_envelope",
+        "to_port_id": "a"
+      },
+      {
+        "from_node_id": "amp_madsr",
+        "from_port_id": "kenv",
+        "to_node_id": "amp_velocity_envelope",
+        "to_port_id": "b"
+      },
+      {
+        "from_node_id": "pitch_cpsmidi",
+        "from_port_id": "kfreq",
+        "to_node_id": "root",
+        "to_port_id": "a"
+      },
+      {
+        "from_node_id": "root",
+        "from_port_id": "kout",
+        "to_node_id": "bank",
+        "to_port_id": "a"
+      },
+      {
+        "from_node_id": "overtones",
+        "from_port_id": "iout",
+        "to_node_id": "bank",
+        "to_port_id": "b"
+      },
+      {
+        "from_node_id": "strike_noise",
+        "from_port_id": "aout",
+        "to_node_id": "band_1",
+        "to_port_id": "asig"
+      },
+      {
+        "from_node_id": "bank",
+        "from_port_id": "kout",
+        "to_node_id": "band_1",
+        "to_port_id": "xcf"
+      },
+      {
+        "from_node_id": "bank",
+        "from_port_id": "kout",
+        "to_node_id": "band_1",
+        "to_port_id": "xbw"
+      },
+      {
+        "from_node_id": "strike_noise",
+        "from_port_id": "aout",
+        "to_node_id": "band_2",
+        "to_port_id": "asig"
+      },
+      {
+        "from_node_id": "bank",
+        "from_port_id": "kout",
+        "to_node_id": "band_2",
+        "to_port_id": "xcf"
+      },
+      {
+        "from_node_id": "bank",
+        "from_port_id": "kout",
+        "to_node_id": "band_2",
+        "to_port_id": "xbw"
+      },
+      {
+        "from_node_id": "strike_noise",
+        "from_port_id": "aout",
+        "to_node_id": "band_3",
+        "to_port_id": "asig"
+      },
+      {
+        "from_node_id": "bank",
+        "from_port_id": "kout",
+        "to_node_id": "band_3",
+        "to_port_id": "xcf"
+      },
+      {
+        "from_node_id": "bank",
+        "from_port_id": "kout",
+        "to_node_id": "band_3",
+        "to_port_id": "xbw"
+      },
+      {
+        "from_node_id": "feedback",
+        "from_port_id": "iout",
+        "to_node_id": "injection",
+        "to_port_id": "ksig"
+      },
+      {
+        "from_node_id": "band_1",
+        "from_port_id": "aout",
+        "to_node_id": "excitation",
+        "to_port_id": "a"
+      },
+      {
+        "from_node_id": "band_2",
+        "from_port_id": "aout",
+        "to_node_id": "excitation",
+        "to_port_id": "a"
+      },
+      {
+        "from_node_id": "band_3",
+        "from_port_id": "aout",
+        "to_node_id": "excitation",
+        "to_port_id": "a"
+      },
+      {
+        "from_node_id": "injection",
+        "from_port_id": "aout",
+        "to_node_id": "excitation",
+        "to_port_id": "b"
+      },
+      {
+        "from_node_id": "excitation",
+        "from_port_id": "aout",
+        "to_node_id": "comb_1",
+        "to_port_id": "asig"
+      },
+      {
+        "from_node_id": "root",
+        "from_port_id": "kout",
+        "to_node_id": "comb_1",
+        "to_port_id": "xfreq"
+      },
+      {
+        "from_node_id": "feedback",
+        "from_port_id": "iout",
+        "to_node_id": "comb_1",
+        "to_port_id": "kfeedback"
+      },
+      {
+        "from_node_id": "excitation",
+        "from_port_id": "aout",
+        "to_node_id": "comb_2",
+        "to_port_id": "asig"
+      },
+      {
+        "from_node_id": "root",
+        "from_port_id": "kout",
+        "to_node_id": "comb_2",
+        "to_port_id": "xfreq"
+      },
+      {
+        "from_node_id": "spread",
+        "from_port_id": "iout",
+        "to_node_id": "comb_2",
+        "to_port_id": "xfreq"
+      },
+      {
+        "from_node_id": "feedback",
+        "from_port_id": "iout",
+        "to_node_id": "comb_2",
+        "to_port_id": "kfeedback"
+      },
+      {
+        "from_node_id": "excitation",
+        "from_port_id": "aout",
+        "to_node_id": "comb_3",
+        "to_port_id": "asig"
+      },
+      {
+        "from_node_id": "root",
+        "from_port_id": "kout",
+        "to_node_id": "comb_3",
+        "to_port_id": "xfreq"
+      },
+      {
+        "from_node_id": "spread",
+        "from_port_id": "iout",
+        "to_node_id": "comb_3",
+        "to_port_id": "xfreq"
+      },
+      {
+        "from_node_id": "feedback",
+        "from_port_id": "iout",
+        "to_node_id": "comb_3",
+        "to_port_id": "kfeedback"
+      },
+      {
+        "from_node_id": "excitation",
+        "from_port_id": "aout",
+        "to_node_id": "comb_4",
+        "to_port_id": "asig"
+      },
+      {
+        "from_node_id": "root",
+        "from_port_id": "kout",
+        "to_node_id": "comb_4",
+        "to_port_id": "xfreq"
+      },
+      {
+        "from_node_id": "spread",
+        "from_port_id": "iout",
+        "to_node_id": "comb_4",
+        "to_port_id": "xfreq"
+      },
+      {
+        "from_node_id": "feedback",
+        "from_port_id": "iout",
+        "to_node_id": "comb_4",
+        "to_port_id": "kfeedback"
+      },
+      {
+        "from_node_id": "excitation",
+        "from_port_id": "aout",
+        "to_node_id": "comb_5",
+        "to_port_id": "asig"
+      },
+      {
+        "from_node_id": "root",
+        "from_port_id": "kout",
+        "to_node_id": "comb_5",
+        "to_port_id": "xfreq"
+      },
+      {
+        "from_node_id": "spread",
+        "from_port_id": "iout",
+        "to_node_id": "comb_5",
+        "to_port_id": "xfreq"
+      },
+      {
+        "from_node_id": "feedback",
+        "from_port_id": "iout",
+        "to_node_id": "comb_5",
+        "to_port_id": "kfeedback"
+      },
+      {
+        "from_node_id": "excitation",
+        "from_port_id": "aout",
+        "to_node_id": "comb_6",
+        "to_port_id": "asig"
+      },
+      {
+        "from_node_id": "root",
+        "from_port_id": "kout",
+        "to_node_id": "comb_6",
+        "to_port_id": "xfreq"
+      },
+      {
+        "from_node_id": "spread",
+        "from_port_id": "iout",
+        "to_node_id": "comb_6",
+        "to_port_id": "xfreq"
+      },
+      {
+        "from_node_id": "feedback",
+        "from_port_id": "iout",
+        "to_node_id": "comb_6",
+        "to_port_id": "kfeedback"
+      },
+      {
+        "from_node_id": "amp_velocity_envelope",
+        "from_port_id": "kout",
+        "to_node_id": "dynamics",
+        "to_port_id": "kin"
+      },
+      {
+        "from_node_id": "formant",
+        "from_port_id": "iout",
+        "to_node_id": "vowel",
+        "to_port_id": "a"
+      },
+      {
+        "from_node_id": "comb_1",
+        "from_port_id": "aout",
+        "to_node_id": "left_drive",
+        "to_port_id": "xin"
+      },
+      {
+        "from_node_id": "comb_2",
+        "from_port_id": "aout",
+        "to_node_id": "left_drive",
+        "to_port_id": "xin"
+      },
+      {
+        "from_node_id": "comb_3",
+        "from_port_id": "aout",
+        "to_node_id": "left_drive",
+        "to_port_id": "xin"
+      },
+      {
+        "from_node_id": "comb_4",
+        "from_port_id": "aout",
+        "to_node_id": "left_drive",
+        "to_port_id": "xin"
+      },
+      {
+        "from_node_id": "comb_5",
+        "from_port_id": "aout",
+        "to_node_id": "left_drive",
+        "to_port_id": "xin"
+      },
+      {
+        "from_node_id": "comb_6",
+        "from_port_id": "aout",
+        "to_node_id": "left_drive",
+        "to_port_id": "xin"
+      },
+      {
+        "from_node_id": "left_drive",
+        "from_port_id": "aout",
+        "to_node_id": "left_width",
+        "to_port_id": "a"
+      },
+      {
+        "from_node_id": "right_drive",
+        "from_port_id": "aout",
+        "to_node_id": "left_width",
+        "to_port_id": "b"
+      },
+      {
+        "from_node_id": "left_width",
+        "from_port_id": "aout",
+        "to_node_id": "left_vowel_1",
+        "to_port_id": "asig"
+      },
+      {
+        "from_node_id": "vowel",
+        "from_port_id": "kout",
+        "to_node_id": "left_vowel_1",
+        "to_port_id": "xfreq"
+      },
+      {
+        "from_node_id": "vowel",
+        "from_port_id": "kout",
+        "to_node_id": "left_vowel_1",
+        "to_port_id": "xband"
+      },
+      {
+        "from_node_id": "left_width",
+        "from_port_id": "aout",
+        "to_node_id": "left_vowel_2",
+        "to_port_id": "asig"
+      },
+      {
+        "from_node_id": "vowel",
+        "from_port_id": "kout",
+        "to_node_id": "left_vowel_2",
+        "to_port_id": "xfreq"
+      },
+      {
+        "from_node_id": "vowel",
+        "from_port_id": "kout",
+        "to_node_id": "left_vowel_2",
+        "to_port_id": "xband"
+      },
+      {
+        "from_node_id": "left_width",
+        "from_port_id": "aout",
+        "to_node_id": "left_vowel_3",
+        "to_port_id": "asig"
+      },
+      {
+        "from_node_id": "vowel",
+        "from_port_id": "kout",
+        "to_node_id": "left_vowel_3",
+        "to_port_id": "xfreq"
+      },
+      {
+        "from_node_id": "vowel",
+        "from_port_id": "kout",
+        "to_node_id": "left_vowel_3",
+        "to_port_id": "xband"
+      },
+      {
+        "from_node_id": "left_width",
+        "from_port_id": "aout",
+        "to_node_id": "left_level",
+        "to_port_id": "a"
+      },
+      {
+        "from_node_id": "left_vowel_1",
+        "from_port_id": "aout",
+        "to_node_id": "left_level",
+        "to_port_id": "a"
+      },
+      {
+        "from_node_id": "left_vowel_2",
+        "from_port_id": "aout",
+        "to_node_id": "left_level",
+        "to_port_id": "a"
+      },
+      {
+        "from_node_id": "left_vowel_3",
+        "from_port_id": "aout",
+        "to_node_id": "left_level",
+        "to_port_id": "a"
+      },
+      {
+        "from_node_id": "dynamics",
+        "from_port_id": "aout",
+        "to_node_id": "left_level",
+        "to_port_id": "b"
+      },
+      {
+        "from_node_id": "left_level",
+        "from_port_id": "aout",
+        "to_node_id": "output_left",
+        "to_port_id": "asignal"
+      },
+      {
+        "from_node_id": "comb_1",
+        "from_port_id": "aout",
+        "to_node_id": "right_drive",
+        "to_port_id": "xin"
+      },
+      {
+        "from_node_id": "comb_2",
+        "from_port_id": "aout",
+        "to_node_id": "right_drive",
+        "to_port_id": "xin"
+      },
+      {
+        "from_node_id": "comb_3",
+        "from_port_id": "aout",
+        "to_node_id": "right_drive",
+        "to_port_id": "xin"
+      },
+      {
+        "from_node_id": "comb_4",
+        "from_port_id": "aout",
+        "to_node_id": "right_drive",
+        "to_port_id": "xin"
+      },
+      {
+        "from_node_id": "comb_5",
+        "from_port_id": "aout",
+        "to_node_id": "right_drive",
+        "to_port_id": "xin"
+      },
+      {
+        "from_node_id": "comb_6",
+        "from_port_id": "aout",
+        "to_node_id": "right_drive",
+        "to_port_id": "xin"
+      },
+      {
+        "from_node_id": "right_drive",
+        "from_port_id": "aout",
+        "to_node_id": "right_width",
+        "to_port_id": "a"
+      },
+      {
+        "from_node_id": "left_drive",
+        "from_port_id": "aout",
+        "to_node_id": "right_width",
+        "to_port_id": "b"
+      },
+      {
+        "from_node_id": "right_width",
+        "from_port_id": "aout",
+        "to_node_id": "right_vowel_1",
+        "to_port_id": "asig"
+      },
+      {
+        "from_node_id": "vowel",
+        "from_port_id": "kout",
+        "to_node_id": "right_vowel_1",
+        "to_port_id": "xfreq"
+      },
+      {
+        "from_node_id": "vowel",
+        "from_port_id": "kout",
+        "to_node_id": "right_vowel_1",
+        "to_port_id": "xband"
+      },
+      {
+        "from_node_id": "right_width",
+        "from_port_id": "aout",
+        "to_node_id": "right_vowel_2",
+        "to_port_id": "asig"
+      },
+      {
+        "from_node_id": "vowel",
+        "from_port_id": "kout",
+        "to_node_id": "right_vowel_2",
+        "to_port_id": "xfreq"
+      },
+      {
+        "from_node_id": "vowel",
+        "from_port_id": "kout",
+        "to_node_id": "right_vowel_2",
+        "to_port_id": "xband"
+      },
+      {
+        "from_node_id": "right_width",
+        "from_port_id": "aout",
+        "to_node_id": "right_vowel_3",
+        "to_port_id": "asig"
+      },
+      {
+        "from_node_id": "vowel",
+        "from_port_id": "kout",
+        "to_node_id": "right_vowel_3",
+        "to_port_id": "xfreq"
+      },
+      {
+        "from_node_id": "vowel",
+        "from_port_id": "kout",
+        "to_node_id": "right_vowel_3",
+        "to_port_id": "xband"
+      },
+      {
+        "from_node_id": "right_width",
+        "from_port_id": "aout",
+        "to_node_id": "right_level",
+        "to_port_id": "a"
+      },
+      {
+        "from_node_id": "right_vowel_1",
+        "from_port_id": "aout",
+        "to_node_id": "right_level",
+        "to_port_id": "a"
+      },
+      {
+        "from_node_id": "right_vowel_2",
+        "from_port_id": "aout",
+        "to_node_id": "right_level",
+        "to_port_id": "a"
+      },
+      {
+        "from_node_id": "right_vowel_3",
+        "from_port_id": "aout",
+        "to_node_id": "right_level",
+        "to_port_id": "a"
+      },
+      {
+        "from_node_id": "dynamics",
+        "from_port_id": "aout",
+        "to_node_id": "right_level",
+        "to_port_id": "b"
+      },
+      {
+        "from_node_id": "right_level",
+        "from_port_id": "aout",
+        "to_node_id": "output_right",
+        "to_port_id": "asignal"
+      }
+    ],
+    "ui_layout": {
+      "audio_blocks": {
+        "main-output": true
+      },
+      "input_formulas": {
+        "root::a": {
+          "expression": "max(hz, 20)",
+          "inputs": [
+            {
+              "token": "hz",
+              "from_node_id": "pitch_cpsmidi",
+              "from_port_id": "kfreq"
+            }
+          ]
+        },
+        "bank::b": {
+          "expression": "pow(2, 1 + scan * 5)",
+          "inputs": [
+            {
+              "token": "scan",
+              "from_node_id": "overtones",
+              "from_port_id": "iout"
+            }
+          ]
+        },
+        "band_1::xcf": {
+          "expression": "min(min(center, 12000) * 1, 12000, sr * 0.45)",
+          "inputs": [
+            {
+              "token": "center",
+              "from_node_id": "bank",
+              "from_port_id": "kout"
+            }
+          ]
+        },
+        "band_1::xbw": {
+          "expression": "min(min(center, 12000) * 1, 12000, sr * 0.45) * 0.25",
+          "inputs": [
+            {
+              "token": "center",
+              "from_node_id": "bank",
+              "from_port_id": "kout"
+            }
+          ]
+        },
+        "band_2::xcf": {
+          "expression": "min(min(center, 12000) * 1.5, 14000, sr * 0.45)",
+          "inputs": [
+            {
+              "token": "center",
+              "from_node_id": "bank",
+              "from_port_id": "kout"
+            }
+          ]
+        },
+        "band_2::xbw": {
+          "expression": "min(min(center, 12000) * 1.5, 14000, sr * 0.45) * 0.25",
+          "inputs": [
+            {
+              "token": "center",
+              "from_node_id": "bank",
+              "from_port_id": "kout"
+            }
+          ]
+        },
+        "band_3::xcf": {
+          "expression": "min(min(center, 12000) * 2.25, 15000, sr * 0.45)",
+          "inputs": [
+            {
+              "token": "center",
+              "from_node_id": "bank",
+              "from_port_id": "kout"
+            }
+          ]
+        },
+        "band_3::xbw": {
+          "expression": "min(min(center, 12000) * 2.25, 15000, sr * 0.45) * 0.25",
+          "inputs": [
+            {
+              "token": "center",
+              "from_node_id": "bank",
+              "from_port_id": "kout"
+            }
+          ]
+        },
+        "injection::ksig": {
+          "expression": "3 * (1 - fb)",
+          "inputs": [
+            {
+              "token": "fb",
+              "from_node_id": "feedback",
+              "from_port_id": "iout"
+            }
+          ]
+        },
+        "excitation::a": {
+          "expression": "first + 0.7 * second + 0.5 * third",
+          "inputs": [
+            {
+              "token": "first",
+              "from_node_id": "band_1",
+              "from_port_id": "aout"
+            },
+            {
+              "token": "second",
+              "from_node_id": "band_2",
+              "from_port_id": "aout"
+            },
+            {
+              "token": "third",
+              "from_node_id": "band_3",
+              "from_port_id": "aout"
+            }
+          ]
+        },
+        "comb_1::xfreq": {
+          "expression": "1 / (1 / min(f, 6000) - 1 / sr)",
+          "inputs": [
+            {
+              "token": "f",
+              "from_node_id": "root",
+              "from_port_id": "kout"
+            }
+          ]
+        },
+        "comb_2::xfreq": {
+          "expression": "1 / (1 / min(f * 2 * pow(2, (0.7) * width / 30), 6000) - 1 / sr)",
+          "inputs": [
+            {
+              "token": "f",
+              "from_node_id": "root",
+              "from_port_id": "kout"
+            },
+            {
+              "token": "width",
+              "from_node_id": "spread",
+              "from_port_id": "iout"
+            }
+          ]
+        },
+        "comb_3::xfreq": {
+          "expression": "1 / (1 / min(f * 3 * pow(2, (-0.6) * width / 30), 6000) - 1 / sr)",
+          "inputs": [
+            {
+              "token": "f",
+              "from_node_id": "root",
+              "from_port_id": "kout"
+            },
+            {
+              "token": "width",
+              "from_node_id": "spread",
+              "from_port_id": "iout"
+            }
+          ]
+        },
+        "comb_4::xfreq": {
+          "expression": "1 / (1 / min(f * 4 * pow(2, (1) * width / 30), 6000) - 1 / sr)",
+          "inputs": [
+            {
+              "token": "f",
+              "from_node_id": "root",
+              "from_port_id": "kout"
+            },
+            {
+              "token": "width",
+              "from_node_id": "spread",
+              "from_port_id": "iout"
+            }
+          ]
+        },
+        "comb_5::xfreq": {
+          "expression": "1 / (1 / min(f * 5 * pow(2, (-1) * width / 30), 6000) - 1 / sr)",
+          "inputs": [
+            {
+              "token": "f",
+              "from_node_id": "root",
+              "from_port_id": "kout"
+            },
+            {
+              "token": "width",
+              "from_node_id": "spread",
+              "from_port_id": "iout"
+            }
+          ]
+        },
+        "comb_6::xfreq": {
+          "expression": "1 / (1 / min(f * 6 * pow(2, (0.4) * width / 30), 6000) - 1 / sr)",
+          "inputs": [
+            {
+              "token": "f",
+              "from_node_id": "root",
+              "from_port_id": "kout"
+            },
+            {
+              "token": "width",
+              "from_node_id": "spread",
+              "from_port_id": "iout"
+            }
+          ]
+        },
+        "dynamics::kin": {
+          "expression": "amp * 0.2",
+          "inputs": [
+            {
+              "token": "amp",
+              "from_node_id": "amp_velocity_envelope",
+              "from_port_id": "kout"
+            }
+          ]
+        },
+        "vowel::a": {
+          "expression": "pow(2, color * 2.6)",
+          "inputs": [
+            {
+              "token": "color",
+              "from_node_id": "formant",
+              "from_port_id": "iout"
+            }
+          ]
+        },
+        "left_drive::xin": {
+          "expression": "1.5 * (one + three + five + 0.5 * (two + four + six))",
+          "inputs": [
+            {
+              "token": "one",
+              "from_node_id": "comb_1",
+              "from_port_id": "aout"
+            },
+            {
+              "token": "two",
+              "from_node_id": "comb_2",
+              "from_port_id": "aout"
+            },
+            {
+              "token": "three",
+              "from_node_id": "comb_3",
+              "from_port_id": "aout"
+            },
+            {
+              "token": "four",
+              "from_node_id": "comb_4",
+              "from_port_id": "aout"
+            },
+            {
+              "token": "five",
+              "from_node_id": "comb_5",
+              "from_port_id": "aout"
+            },
+            {
+              "token": "six",
+              "from_node_id": "comb_6",
+              "from_port_id": "aout"
+            }
+          ]
+        },
+        "left_width::a": {
+          "expression": "own * 0.75 / 1.5",
+          "inputs": [
+            {
+              "token": "own",
+              "from_node_id": "left_drive",
+              "from_port_id": "aout"
+            }
+          ]
+        },
+        "left_width::b": {
+          "expression": "other * 0.25 / 1.5",
+          "inputs": [
+            {
+              "token": "other",
+              "from_node_id": "right_drive",
+              "from_port_id": "aout"
+            }
+          ]
+        },
+        "left_vowel_1::xfreq": {
+          "expression": "f * 1",
+          "inputs": [
+            {
+              "token": "f",
+              "from_node_id": "vowel",
+              "from_port_id": "kout"
+            }
+          ]
+        },
+        "left_vowel_1::xband": {
+          "expression": "f * 0.3",
+          "inputs": [
+            {
+              "token": "f",
+              "from_node_id": "vowel",
+              "from_port_id": "kout"
+            }
+          ]
+        },
+        "left_vowel_2::xfreq": {
+          "expression": "f * 2.6",
+          "inputs": [
+            {
+              "token": "f",
+              "from_node_id": "vowel",
+              "from_port_id": "kout"
+            }
+          ]
+        },
+        "left_vowel_2::xband": {
+          "expression": "f * 0.7",
+          "inputs": [
+            {
+              "token": "f",
+              "from_node_id": "vowel",
+              "from_port_id": "kout"
+            }
+          ]
+        },
+        "left_vowel_3::xfreq": {
+          "expression": "f * 4.3",
+          "inputs": [
+            {
+              "token": "f",
+              "from_node_id": "vowel",
+              "from_port_id": "kout"
+            }
+          ]
+        },
+        "left_vowel_3::xband": {
+          "expression": "f * 1.1",
+          "inputs": [
+            {
+              "token": "f",
+              "from_node_id": "vowel",
+              "from_port_id": "kout"
+            }
+          ]
+        },
+        "left_level::a": {
+          "expression": "0.12 * dry + 1.8 * low + 1.5 * mid + 1.2 * high",
+          "inputs": [
+            {
+              "token": "dry",
+              "from_node_id": "left_width",
+              "from_port_id": "aout"
+            },
+            {
+              "token": "low",
+              "from_node_id": "left_vowel_1",
+              "from_port_id": "aout"
+            },
+            {
+              "token": "mid",
+              "from_node_id": "left_vowel_2",
+              "from_port_id": "aout"
+            },
+            {
+              "token": "high",
+              "from_node_id": "left_vowel_3",
+              "from_port_id": "aout"
+            }
+          ]
+        },
+        "right_drive::xin": {
+          "expression": "1.5 * (two + four + six + 0.5 * (one + three + five))",
+          "inputs": [
+            {
+              "token": "one",
+              "from_node_id": "comb_1",
+              "from_port_id": "aout"
+            },
+            {
+              "token": "two",
+              "from_node_id": "comb_2",
+              "from_port_id": "aout"
+            },
+            {
+              "token": "three",
+              "from_node_id": "comb_3",
+              "from_port_id": "aout"
+            },
+            {
+              "token": "four",
+              "from_node_id": "comb_4",
+              "from_port_id": "aout"
+            },
+            {
+              "token": "five",
+              "from_node_id": "comb_5",
+              "from_port_id": "aout"
+            },
+            {
+              "token": "six",
+              "from_node_id": "comb_6",
+              "from_port_id": "aout"
+            }
+          ]
+        },
+        "right_width::a": {
+          "expression": "own * 0.75 / 1.5",
+          "inputs": [
+            {
+              "token": "own",
+              "from_node_id": "right_drive",
+              "from_port_id": "aout"
+            }
+          ]
+        },
+        "right_width::b": {
+          "expression": "other * 0.25 / 1.5",
+          "inputs": [
+            {
+              "token": "other",
+              "from_node_id": "left_drive",
+              "from_port_id": "aout"
+            }
+          ]
+        },
+        "right_vowel_1::xfreq": {
+          "expression": "f * 1",
+          "inputs": [
+            {
+              "token": "f",
+              "from_node_id": "vowel",
+              "from_port_id": "kout"
+            }
+          ]
+        },
+        "right_vowel_1::xband": {
+          "expression": "f * 0.3",
+          "inputs": [
+            {
+              "token": "f",
+              "from_node_id": "vowel",
+              "from_port_id": "kout"
+            }
+          ]
+        },
+        "right_vowel_2::xfreq": {
+          "expression": "f * 2.6",
+          "inputs": [
+            {
+              "token": "f",
+              "from_node_id": "vowel",
+              "from_port_id": "kout"
+            }
+          ]
+        },
+        "right_vowel_2::xband": {
+          "expression": "f * 0.7",
+          "inputs": [
+            {
+              "token": "f",
+              "from_node_id": "vowel",
+              "from_port_id": "kout"
+            }
+          ]
+        },
+        "right_vowel_3::xfreq": {
+          "expression": "f * 4.3",
+          "inputs": [
+            {
+              "token": "f",
+              "from_node_id": "vowel",
+              "from_port_id": "kout"
+            }
+          ]
+        },
+        "right_vowel_3::xband": {
+          "expression": "f * 1.1",
+          "inputs": [
+            {
+              "token": "f",
+              "from_node_id": "vowel",
+              "from_port_id": "kout"
+            }
+          ]
+        },
+        "right_level::a": {
+          "expression": "0.12 * dry + 1.8 * low + 1.5 * mid + 1.2 * high",
+          "inputs": [
+            {
+              "token": "dry",
+              "from_node_id": "right_width",
+              "from_port_id": "aout"
+            },
+            {
+              "token": "low",
+              "from_node_id": "right_vowel_1",
+              "from_port_id": "aout"
+            },
+            {
+              "token": "mid",
+              "from_node_id": "right_vowel_2",
+              "from_port_id": "aout"
+            },
+            {
+              "token": "high",
+              "from_node_id": "right_vowel_3",
+              "from_port_id": "aout"
+            }
+          ]
+        }
+      }
+    },
+    "audio_interface": {
+      "role": "instrument",
+      "groups": [
+        {
+          "id": "main-output",
+          "name": "Stereo Output",
+          "direction": "output",
+          "layout": "stereo",
+          "ports": [
+            "left",
+            "right"
+          ],
+          "purpose": "main"
+        }
+      ],
+      "mainInput": null,
+      "mainOutput": "main-output",
+      "guided": true
+    },
+    "control_flow": {}
+  },
+  "sourcePatchId": "f852585b-833e-4e7b-8a1d-af1fb7fbe85a",
+  "instrumentType": "drones",
+  "isTemplate": false,
+  "alwaysOn": false
+}

@@ -9,7 +9,7 @@ instrument when the sound depends on its wiring.
 | Goal | Direct command or generator support | Full graph, preservation or handoff |
 | --- | --- | --- |
 | Discover and generate | `templates list`, `opcodes list`, `opcodes get`, `spec validate`, `graph render` | Only the generator profile names are valid layer and effect shortcuts. Catalog discovery covers the broader native graph. |
-| Save a MIDI instrument | `patch create` with Melody, Bass, Percussion or Effects/Noise. Formulas and typed rack controls are supported. | Save incomplete designs as templates. Normal writes preflight the proposed graph. |
+| Save a MIDI instrument | `patch create` with Melody, Bass, Percussion, Drones or Effects/Noise. Formulas and typed rack controls are supported. | Save incomplete designs as templates. Normal writes preflight the proposed graph. |
 | Edit existing sound | `patch get`, `patch edit` for literals, formula maps, managed files and FM voices | Targeted edits preserve unrelated nodes, cables, positions, groups, case ownership and control IDs. `patch update` replaces the whole graph after review. |
 | Design an effect or generator | `graph validate` and `patch import` accept native instruments, including Continuous sources and processors. | Supply full stereo groups, exact inlets and outlets, synthesis graph and type. Use Instrument Design for visual pairing, cable dragging, group repair or layout. |
 | Use branches, legato or interacting FM | Preserve these when editing. Import or replace complete native graphs. | Use the app to construct branches interactively, test case selection or inspect voice controls. Generator layers have no branch, legato or FM-network shorthand. |

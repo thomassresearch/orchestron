@@ -1,0 +1,544 @@
+{
+  "sourcePatchId": "foldover-v1",
+  "name": "Foldover",
+  "description": "West Coast stereo wavefolder. Raise Fold to drive peaks through repeated reflections. Symmetry at zero folds both polarities equally. Turn it positive to fold positive peaks first, or negative for negative peaks. Mix runs from dry (0) to fully folded (1). All three controls are live. Try a sine or triangle bass.",
+  "isTemplate": false,
+  "alwaysOn": true,
+  "instrumentType": "continuous",
+  "schema_version": 1,
+  "graph": {
+    "nodes": [
+      {
+        "id": "fo_fold",
+        "opcode": "perf_controller",
+        "position": {
+          "x": 0,
+          "y": 0
+        },
+        "params": {
+          "controller_type": "float",
+          "label": "Fold",
+          "min": 0,
+          "max": 1,
+          "default": 0.5,
+          "scale": "linear"
+        }
+      },
+      {
+        "id": "fo_symmetry",
+        "opcode": "perf_controller",
+        "position": {
+          "x": 0,
+          "y": 955
+        },
+        "params": {
+          "controller_type": "float",
+          "label": "Symmetry",
+          "min": -1,
+          "max": 1,
+          "default": 0,
+          "scale": "linear"
+        }
+      },
+      {
+        "id": "fo_mix",
+        "opcode": "perf_controller",
+        "position": {
+          "x": 0,
+          "y": 625
+        },
+        "params": {
+          "controller_type": "float",
+          "label": "Mix",
+          "min": 0,
+          "max": 1,
+          "default": 1,
+          "scale": "linear"
+        }
+      },
+      {
+        "id": "fo_slew",
+        "opcode": "linseg",
+        "position": {
+          "x": 30,
+          "y": 230
+        },
+        "params": {
+          "ia": 1e-06,
+          "idur1": 0.02,
+          "ib": 0.008
+        }
+      },
+      {
+        "id": "fo_fold_smooth",
+        "opcode": "portk",
+        "position": {
+          "x": 360,
+          "y": 30
+        },
+        "params": {
+          "isig": 0
+        }
+      },
+      {
+        "id": "fo_symmetry_smooth",
+        "opcode": "portk",
+        "position": {
+          "x": 360,
+          "y": 855
+        },
+        "params": {
+          "isig": 0
+        }
+      },
+      {
+        "id": "fo_mix_smooth",
+        "opcode": "portk",
+        "position": {
+          "x": 360,
+          "y": 565
+        },
+        "params": {
+          "isig": 0
+        }
+      },
+      {
+        "id": "fo_drive",
+        "opcode": "k_to_a",
+        "position": {
+          "x": 630,
+          "y": 185
+        },
+        "params": {}
+      },
+      {
+        "id": "fo_bias",
+        "opcode": "k_to_a",
+        "position": {
+          "x": 630,
+          "y": 735
+        },
+        "params": {}
+      },
+      {
+        "id": "fo_in_left",
+        "opcode": "inleta",
+        "position": {
+          "x": 630,
+          "y": 400
+        },
+        "params": {
+          "sname": "left"
+        }
+      },
+      {
+        "id": "fo_mirror_left",
+        "opcode": "mirror",
+        "position": {
+          "x": 1010,
+          "y": -70
+        },
+        "params": {
+          "klow": -1,
+          "khigh": 1
+        }
+      },
+      {
+        "id": "fo_dc_left",
+        "opcode": "atone",
+        "position": {
+          "x": 1295,
+          "y": 120
+        },
+        "params": {
+          "khp": 8,
+          "iskip": 0
+        }
+      },
+      {
+        "id": "fo_blend_left",
+        "opcode": "ntrpol",
+        "position": {
+          "x": 1620,
+          "y": 235
+        },
+        "params": {}
+      },
+      {
+        "id": "fo_in_right",
+        "opcode": "inleta",
+        "position": {
+          "x": 630,
+          "y": 580
+        },
+        "params": {
+          "sname": "right"
+        }
+      },
+      {
+        "id": "fo_mirror_right",
+        "opcode": "mirror",
+        "position": {
+          "x": 1010,
+          "y": 925
+        },
+        "params": {
+          "klow": -1,
+          "khigh": 1
+        }
+      },
+      {
+        "id": "fo_dc_right",
+        "opcode": "atone",
+        "position": {
+          "x": 1295,
+          "y": 825
+        },
+        "params": {
+          "khp": 8,
+          "iskip": 0
+        }
+      },
+      {
+        "id": "fo_blend_right",
+        "opcode": "ntrpol",
+        "position": {
+          "x": 1620,
+          "y": 595
+        },
+        "params": {}
+      },
+      {
+        "id": "fo_out_left",
+        "opcode": "outleta",
+        "position": {
+          "x": 1935,
+          "y": 445
+        },
+        "params": {
+          "sname": "left"
+        }
+      },
+      {
+        "id": "fo_out_right",
+        "opcode": "outleta",
+        "position": {
+          "x": 1935,
+          "y": 620
+        },
+        "params": {
+          "sname": "right"
+        }
+      }
+    ],
+    "connections": [
+      {
+        "from_node_id": "fo_fold",
+        "from_port_id": "iout",
+        "to_node_id": "fo_fold_smooth",
+        "to_port_id": "ksig"
+      },
+      {
+        "from_node_id": "fo_slew",
+        "from_port_id": "kenv",
+        "to_node_id": "fo_fold_smooth",
+        "to_port_id": "khtim"
+      },
+      {
+        "from_node_id": "fo_symmetry",
+        "from_port_id": "iout",
+        "to_node_id": "fo_symmetry_smooth",
+        "to_port_id": "ksig"
+      },
+      {
+        "from_node_id": "fo_slew",
+        "from_port_id": "kenv",
+        "to_node_id": "fo_symmetry_smooth",
+        "to_port_id": "khtim"
+      },
+      {
+        "from_node_id": "fo_mix",
+        "from_port_id": "iout",
+        "to_node_id": "fo_mix_smooth",
+        "to_port_id": "ksig"
+      },
+      {
+        "from_node_id": "fo_slew",
+        "from_port_id": "kenv",
+        "to_node_id": "fo_mix_smooth",
+        "to_port_id": "khtim"
+      },
+      {
+        "from_node_id": "fo_fold_smooth",
+        "from_port_id": "kout",
+        "to_node_id": "fo_drive",
+        "to_port_id": "kin"
+      },
+      {
+        "from_node_id": "fo_symmetry_smooth",
+        "from_port_id": "kout",
+        "to_node_id": "fo_bias",
+        "to_port_id": "kin"
+      },
+      {
+        "from_node_id": "fo_in_left",
+        "from_port_id": "asignal",
+        "to_node_id": "fo_mirror_left",
+        "to_port_id": "asig"
+      },
+      {
+        "from_node_id": "fo_drive",
+        "from_port_id": "aout",
+        "to_node_id": "fo_mirror_left",
+        "to_port_id": "asig"
+      },
+      {
+        "from_node_id": "fo_bias",
+        "from_port_id": "aout",
+        "to_node_id": "fo_mirror_left",
+        "to_port_id": "asig"
+      },
+      {
+        "from_node_id": "fo_mirror_left",
+        "from_port_id": "aout",
+        "to_node_id": "fo_dc_left",
+        "to_port_id": "asig"
+      },
+      {
+        "from_node_id": "fo_bias",
+        "from_port_id": "aout",
+        "to_node_id": "fo_dc_left",
+        "to_port_id": "asig"
+      },
+      {
+        "from_node_id": "fo_drive",
+        "from_port_id": "aout",
+        "to_node_id": "fo_dc_left",
+        "to_port_id": "asig"
+      },
+      {
+        "from_node_id": "fo_in_left",
+        "from_port_id": "asignal",
+        "to_node_id": "fo_blend_left",
+        "to_port_id": "asig1"
+      },
+      {
+        "from_node_id": "fo_dc_left",
+        "from_port_id": "aout",
+        "to_node_id": "fo_blend_left",
+        "to_port_id": "asig2"
+      },
+      {
+        "from_node_id": "fo_mix_smooth",
+        "from_port_id": "kout",
+        "to_node_id": "fo_blend_left",
+        "to_port_id": "kpoint"
+      },
+      {
+        "from_node_id": "fo_in_right",
+        "from_port_id": "asignal",
+        "to_node_id": "fo_mirror_right",
+        "to_port_id": "asig"
+      },
+      {
+        "from_node_id": "fo_drive",
+        "from_port_id": "aout",
+        "to_node_id": "fo_mirror_right",
+        "to_port_id": "asig"
+      },
+      {
+        "from_node_id": "fo_bias",
+        "from_port_id": "aout",
+        "to_node_id": "fo_mirror_right",
+        "to_port_id": "asig"
+      },
+      {
+        "from_node_id": "fo_mirror_right",
+        "from_port_id": "aout",
+        "to_node_id": "fo_dc_right",
+        "to_port_id": "asig"
+      },
+      {
+        "from_node_id": "fo_bias",
+        "from_port_id": "aout",
+        "to_node_id": "fo_dc_right",
+        "to_port_id": "asig"
+      },
+      {
+        "from_node_id": "fo_drive",
+        "from_port_id": "aout",
+        "to_node_id": "fo_dc_right",
+        "to_port_id": "asig"
+      },
+      {
+        "from_node_id": "fo_in_right",
+        "from_port_id": "asignal",
+        "to_node_id": "fo_blend_right",
+        "to_port_id": "asig1"
+      },
+      {
+        "from_node_id": "fo_dc_right",
+        "from_port_id": "aout",
+        "to_node_id": "fo_blend_right",
+        "to_port_id": "asig2"
+      },
+      {
+        "from_node_id": "fo_mix_smooth",
+        "from_port_id": "kout",
+        "to_node_id": "fo_blend_right",
+        "to_port_id": "kpoint"
+      },
+      {
+        "from_node_id": "fo_blend_left",
+        "from_port_id": "aout",
+        "to_node_id": "fo_out_left",
+        "to_port_id": "asignal"
+      },
+      {
+        "from_node_id": "fo_blend_right",
+        "from_port_id": "aout",
+        "to_node_id": "fo_out_right",
+        "to_port_id": "asignal"
+      }
+    ],
+    "ui_layout": {
+      "input_formulas": {
+        "fo_drive::kin": {
+          "expression": "63 * fold * fold",
+          "inputs": [
+            {
+              "token": "fold",
+              "from_node_id": "fo_fold_smooth",
+              "from_port_id": "kout"
+            }
+          ]
+        },
+        "fo_bias::kin": {
+          "expression": "0.75 * symmetry",
+          "inputs": [
+            {
+              "token": "symmetry",
+              "from_node_id": "fo_symmetry_smooth",
+              "from_port_id": "kout"
+            }
+          ]
+        },
+        "fo_mirror_left::asig": {
+          "expression": "signal * (1 + drive) + bias",
+          "inputs": [
+            {
+              "token": "signal",
+              "from_node_id": "fo_in_left",
+              "from_port_id": "asignal"
+            },
+            {
+              "token": "drive",
+              "from_node_id": "fo_drive",
+              "from_port_id": "aout"
+            },
+            {
+              "token": "bias",
+              "from_node_id": "fo_bias",
+              "from_port_id": "aout"
+            }
+          ]
+        },
+        "fo_dc_left::asig": {
+          "expression": "(folded - bias) * (0.125 + 0.875 / (1 + drive))",
+          "inputs": [
+            {
+              "token": "folded",
+              "from_node_id": "fo_mirror_left",
+              "from_port_id": "aout"
+            },
+            {
+              "token": "bias",
+              "from_node_id": "fo_bias",
+              "from_port_id": "aout"
+            },
+            {
+              "token": "drive",
+              "from_node_id": "fo_drive",
+              "from_port_id": "aout"
+            }
+          ]
+        },
+        "fo_mirror_right::asig": {
+          "expression": "signal * (1 + drive) + bias",
+          "inputs": [
+            {
+              "token": "signal",
+              "from_node_id": "fo_in_right",
+              "from_port_id": "asignal"
+            },
+            {
+              "token": "drive",
+              "from_node_id": "fo_drive",
+              "from_port_id": "aout"
+            },
+            {
+              "token": "bias",
+              "from_node_id": "fo_bias",
+              "from_port_id": "aout"
+            }
+          ]
+        },
+        "fo_dc_right::asig": {
+          "expression": "(folded - bias) * (0.125 + 0.875 / (1 + drive))",
+          "inputs": [
+            {
+              "token": "folded",
+              "from_node_id": "fo_mirror_right",
+              "from_port_id": "aout"
+            },
+            {
+              "token": "bias",
+              "from_node_id": "fo_bias",
+              "from_port_id": "aout"
+            },
+            {
+              "token": "drive",
+              "from_node_id": "fo_drive",
+              "from_port_id": "aout"
+            }
+          ]
+        }
+      },
+      "audio_blocks": {
+        "fo_input": true,
+        "fo_output": true
+      }
+    },
+    "audio_interface": {
+      "role": "effect",
+      "groups": [
+        {
+          "id": "fo_input",
+          "name": "Stereo Input",
+          "direction": "input",
+          "layout": "stereo",
+          "ports": [
+            "left",
+            "right"
+          ],
+          "purpose": "main"
+        },
+        {
+          "id": "fo_output",
+          "name": "Stereo Output",
+          "direction": "output",
+          "layout": "stereo",
+          "ports": [
+            "left",
+            "right"
+          ],
+          "purpose": "main"
+        }
+      ],
+      "mainInput": "fo_input",
+      "mainOutput": "fo_output",
+      "guided": false
+    },
+    "control_flow": {}
+  }
+}

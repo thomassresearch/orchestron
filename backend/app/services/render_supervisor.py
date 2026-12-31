@@ -196,8 +196,9 @@ def supervise():
     run([sys.executable, "-m", "backend.app.services.audio_render", os.getcwd()], synth=True)
     info = json.loads(Path("update.json").read_text())
     info.pop("status")
-    encode()
-    verify()
+    if options["format"] != "zip":
+        encode()
+        verify()
     check()
     publish(status="completed", **info)
 

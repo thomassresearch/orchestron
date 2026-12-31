@@ -14,7 +14,7 @@ export type EditFrame = {
   editor: string | null;
 };
 export type EditSession = { basis: ClipArrangement; model: ClipArrangement; past: EditFrame[]; future: EditFrame[] };
-export const useArrangementEdits = create<{ session: EditSession | null }>(() => ({ session: null }));
+export const useArrangementEdits = create<{ session: EditSession | null; vocalDraft?: SequencerState["singerTakes"] }>(() => ({ session: null }));
 
 export function workingArrangement(sequencer: SequencerState) {
   const session = useArrangementEdits.getState().session;

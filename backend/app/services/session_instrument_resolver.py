@@ -11,6 +11,7 @@ from backend.app.models.session import (
     SessionInstrumentAssignment,
 )
 from backend.app.services.static_midi import midi_inputs
+from backend.app.services.compiler_singer import has_singer
 from backend.app.services.compiler_common import CompilationError, PatchInstrumentTarget
 from backend.app.services.compiler_sample_player import validate_sample_target
 from backend.app.services.performance_controller_service import (
@@ -121,6 +122,7 @@ class SessionInstrumentResolver:
                     patch_id=assignment.patch_id,
                     dx7_banks=assignment.dx7_banks,
                     sample_map=assignment.sample_map,
+                    singer=assignment.singer if has_singer(patch) else None,
                     performance_controller_values=assignment.performance_controller_values,
                     performance_controller_midi_ccs=assignment.performance_controller_midi_ccs,
                     midi_channel=midi_channel,

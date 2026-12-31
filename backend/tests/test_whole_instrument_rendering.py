@@ -235,7 +235,12 @@ def check_parallel_audio(monkeypatch, inputs, coordination_frames, worker_count,
         assert parallel.renderer_diagnostics['worker_count'] == worker_count, parallel.renderer_diagnostics
         ksmps = parallel.runtime_ksmps
         assert parallel.renderer_diagnostics['coordination_frames'] == ksmps * max(1, coordination_frames // ksmps)
-        resource_bytes = sum(r.memory_bytes for r in parallel._candidate[1].graph.resources)
+        # Multiple inserts can share a single HRTF data set in their worker.
+        plan = parallel._candidate[1]
+        ownership = owners(plan)
+        allocations = {(ownership[r.stage], r.resource): r.memory_bytes
+                       for r in plan.graph.resources if r.memory_bytes}
+        resource_bytes = sum(allocations.values())
         assert selected.admission.leases[0].memory_bytes == (
             worker_count * 128 * MIB + parallel._coordinator._layout.size + MAX_REQUEST_FRAMES * 8 + resource_bytes)
         processes = parallel._coordinator.process_ids
@@ -256,17 +261,20 @@ def check_parallel_audio(monkeypatch, inputs, coordination_frames, worker_count,
     assert not selected.admission.leases
 
 
-def test_custom_fft_windows_and_prepared_piano_tables_constrain_ownership():
+def test_custom_fft_windows_prepared_piano_and_tuning_tables_constrain_ownership():
     compiler = CompilerService(OpcodeService('/static/icons'))
     targets, graph, _ = planner_inputs('tables')
     target = next(t for t in targets if t.assignment_id == 'source2')
     target.patch.graph.nodes.extend([
         NodeInstance(id='fft', opcode='pvsanal', params={'iwintype': -7}),
         NodeInstance(id='piano', opcode='prepiano', params={'irattles': 7, 'irubbers': 7}),
+        NodeInstance(id='scale', opcode='cpsxpch', params={'iequal': -7}),
+        NodeInstance(id='key', opcode='cpstmid', params={'ifn': 7}),
+        NodeInstance(id='degree', opcode='cpstun', params={'kfn': 7}),
     ])
     dependency = compiler.analyze_realtime_graph(targets, graph)
     readers = [r for r in dependency.resources if r.stage == 'patch:source2' and r.resource == 'table:7']
-    assert {r.node for r in readers} == {'fft', 'piano'}
+    assert {r.node for r in readers} == {'fft', 'piano', 'scale', 'key', 'degree'}
     plan = plan_render_partitions(dependency, policy=RendererPolicy(mode='auto'))
     assert owners(plan)['patch:source0'] == owners(plan)['patch:source1'] == owners(plan)['patch:source2']
 

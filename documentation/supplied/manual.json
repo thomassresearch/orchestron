@@ -170,6 +170,10 @@
               {
                 "path": "supplied/undertow_motion_pad.md",
                 "summary": "A dark, dry pulse with a slow sweep independent of tempo."
+              },
+              {
+                "path": "supplied/veil_comb_swarm.md",
+                "summary": "Hold a key to draw a ringing drone out of filtered noise."
               }
             ]
           },
@@ -337,6 +341,10 @@
                 "summary": "A rougher kick with a pronounced pitch drop."
               },
               {
+                "path": "supplied/tabla.md",
+                "summary": "Play a low bayan stroke and bend its pitch as the drum rings."
+              },
+              {
                 "path": "supplied/roland_tr808.md",
                 "summary": "A sampled electronic kit with General MIDI drum assignments."
               },
@@ -402,6 +410,10 @@
                 ]
               },
               {
+                "path": "supplied/solo_singer.md",
+                "summary": "Sing an English or German Score melody through a stereo mixer strip."
+              },
+              {
                 "path": "supplied/basic_adsr_midi_instrument.md",
                 "summary": "Start with MIDI pitch, velocity and an amplitude envelope."
               }
@@ -442,6 +454,11 @@
                 "routing": "Insert"
               },
               {
+                "path": "supplied/stereo_highpass_filter.md",
+                "summary": "Cut lows from a pad, guitar or reverb return to leave room for kick and bass.",
+                "routing": "Insert"
+              },
+              {
                 "path": "instrument_design/stereo_moog_filter.md",
                 "summary": "Sweep away upper harmonics and emphasise the cutoff.",
                 "routing": "Insert"
@@ -468,6 +485,11 @@
               {
                 "path": "instrument_design/tube_overdrive.md",
                 "summary": "Add warm saturation and balance the output level.",
+                "routing": "Insert"
+              },
+              {
+                "path": "supplied/foldover.md",
+                "summary": "Fold the peaks of a sine or triangle wave to add harmonics.",
                 "routing": "Insert"
               },
               {

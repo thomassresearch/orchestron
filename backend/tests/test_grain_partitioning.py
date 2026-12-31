@@ -12,10 +12,83 @@ from backend.app.services.compiler_service import CompilerService
 from backend.app.services.compiler_mixer import mixer_control_values
 from backend.app.services.opcode_service import OpcodeService
 from backend.app.services.performance_controller_service import controller_bindings
-from backend.tests.grain_render_support import grain_inputs, grain_events
+from backend.tests.grain_render_support import dronie_events, dronie_inputs, grain_inputs, grain_events
 from backend.tests.session_parallel_support import options, unpinned_test_workers
-from backend.tests.test_whole_instrument_rendering import prepare, owners
+from backend.tests.test_whole_instrument_rendering import check_parallel_audio, prepare, owners
 from backend.tools._sequential_partition_probe import compare_sequential
+
+
+def test_dronie_private_gen_tables_and_exact_native_audio():
+    inputs = dronie_inputs()
+    plan, compilation = prepare(inputs)
+    assert plan.layout == 'coarse' and len(plan.partitions) == 3
+    ownership = owners(plan)
+    by_channel = {t.midi_channel: ownership['patch:' + t.assignment_id] for t in inputs[0] if t.midi_channel}
+    assert by_channel[1] == by_channel[2] == by_channel[3]
+    assert len({by_channel[1], by_channel[4], ownership['patch:$master']}) == 3
+    tables = [r for r in plan.graph.resources if r.resource.startswith('private-gen:')]
+    assert len([r for r in tables if r.access == 'read']) == 12
+    assert sorted(r.memory_bytes for r in tables if r.access == 'read_write') == [
+        (size + 1) * 8 + 4096 for size in (2048, 2048, 8192, 8192)]
+    assert not any(r.resource == 'tables:*' for r in plan.graph.resources)
+    assert {r.scope for r in plan.graph.resources if r.resource == 'table:1'} == {'replicated'}
+    result = compare_sequential(compilation, plan, frames=96000, events=dronie_events())
+    # Every source, insert and return must contribute a signal to this comparison.
+    assert np.all(np.max(result.canonical_meters, axis=0) > 0)
+    np.testing.assert_array_equal(result.canonical, result.partitioned)
+    np.testing.assert_array_equal(result.canonical_meters, result.partitioned_meters)
+
+
+@pytest.mark.parametrize('frames', [32, 256, 1024])
+def test_dronie_persistent_workers_exact_pcm(monkeypatch, frames):
+    check_parallel_audio(monkeypatch, dronie_inputs(), frames, 3, dronie_events())
+
+
+def test_fixed_gen_and_variable_ftgenonce_share_the_worker_id_budget():
+    from backend.app.services.compiler_private_tables import AUTO_TABLE_BASE, TABLE_CACHE_ENTRIES
+
+    inputs = dronie_inputs()
+    reed = next(t.patch.graph for t in inputs[0] if t.midi_channel == 1)
+    window = next(n for n in reed.nodes if n.id == 'window')
+    window.opcode = 'ftgenonce'
+    window.params = {'ip1': 0, 'ip2dummy': 0, 'isize': 2048, 'igen': 20, 'iarg1': 2, 'iarg2': 1}
+    reed.ui_layout['gen_nodes'].pop('window')
+    reed.ui_layout['input_formulas']['anchor::kfn'] = {'expression': '(in1)'}
+    plan, compilation = prepare(inputs)
+    # Three fixed tables plus one variable producer, even if the two reeds
+    # happen to hit identical cache entries for this note sequence.
+    limit = AUTO_TABLE_BASE + 3 + TABLE_CACHE_ENTRIES
+    assert sum(p.csd.count(f' > {limit} then') for p in compilation.programs) == 1
+    fixed = [r for r in plan.graph.resources if r.resource.startswith('private-gen:') and r.memory_bytes]
+    assert len(fixed) == 3
+    assert all(r.memory_bytes >= 2 * ((2048 + 1) * 8 + 4096) for r in fixed)
+    result = compare_sequential(compilation, plan, frames=16384, events=dronie_events())
+    np.testing.assert_array_equal(result.canonical, result.partitioned)
+
+
+@pytest.mark.parametrize('change', ['numeric', 'dynamic', 'writer', 'handle_math', 'uncached'])
+def test_dronie_unsafe_table_references_retain_shared_ownership(change):
+    from backend.app.models.patch import NodeInstance
+
+    inputs = dronie_inputs()
+    patches = {t.midi_channel: t.patch.graph for t in inputs[0]}
+    reed, light = patches[1], patches[4]
+    if change in ('numeric', 'dynamic'):
+        osc = next(n for n in light.nodes if n.id == 'anchor_oscili')
+        osc.params['ifn'] = 101 if change == 'numeric' else 'p4'
+    elif change == 'writer':
+        light.nodes.append(NodeInstance(id='writer', opcode='GEN'))
+        light.ui_layout['gen_nodes'] = {'writer': {'tableNumber': 1}}
+    elif change == 'handle_math':
+        reed.ui_layout['input_formulas']['anchor::kfn'] = {'expression': 'in1 + 1'}
+    else:
+        reed.ui_layout['gen_nodes']['reed']['mode'] = 'ftgen'
+    plan, _ = prepare(inputs)
+    assert plan.layout == 'single'
+    assert any(c.reason == 'dynamic_table_domain' for c in plan.graph.colocations)
+    assert any(r.resource == 'tables:*' and r.scope == 'performance' for r in plan.graph.resources)
+    if change == 'uncached':
+        assert 'unbounded_table_allocation' in {d.code for d in plan.diagnostics}
 
 
 def test_grain_ownership_and_sequential_parity():

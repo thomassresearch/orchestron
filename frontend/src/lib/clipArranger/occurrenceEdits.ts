@@ -1,3 +1,4 @@
+import { retainLyrics } from "../singer";
 import { reconcileClipGroups } from "./clipGroups";
 import { buildSequencerChordOptions, buildSequencerStepChordMidiNotes } from "../sequencer";
 import { ClipError, contentLength, newClipId, validateArrangement, type ClipArrangement, type Definition, type LaneTiming, type OccurrenceTarget, type PatternDefinition } from "./model";
@@ -57,6 +58,13 @@ function transposedPattern(source: PatternDefinition, offset: PitchOffset) {
       const transposed = pitch(note.pitch);
       return transposed === null ? [] : [{ ...note, pitch: transposed }];
     });
+    copy.payload = retainLyrics(copy.payload);
+    for(const edit of copy.payload.vocals?.harmonyEdits?.edits??[]) for(const segment of "segments" in edit ? edit.segments : edit.overrides){
+      if(segment.pitch===undefined)continue;
+      const shifted=pitch(segment.pitch);
+      if(shifted===null)throw new ClipError("invalid","Singer harmony outside MIDI 0–127");
+      segment.pitch=shifted;
+    }
   } else {
     copy.payload.steps = copy.payload.steps.map(step => {
       if (step.note === null) return step;

@@ -1,0 +1,6 @@
+# Optional Docker Desktop smoke test after loading the local AMD64 companion image.
+services:
+  singer:
+    platform: linux/amd64
+    image: orchestron-singer:phase2-amd64
+    build: !reset null

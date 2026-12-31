@@ -325,6 +325,7 @@ export interface ScoreNoteState {
 }
 
 export interface ScorePadState extends Omit<SequencerPadState, "lengthBeats"> {
+  vocals?: import("../lib/singer").Vocals;
   lengthBeats: number;
   notes: ScoreNoteState[];
 }
@@ -521,6 +522,7 @@ export interface ArrangerLoopSelection {
 }
 
 export interface SequencerState {
+  singerTakes?: import("../lib/singer").SingerTakes;
   clipArrangement?: import("../lib/clipArranger/model").ClipArrangement;
   clipHistory?: import("../lib/clipArranger/model").ClipHistory;
   isPlaying: boolean;
@@ -605,6 +607,7 @@ export type SampleMap = { version: 1; entries: Array<{ note: number; assetId: st
 
 export interface SessionInstrumentAssignment {
   dx7_banks?: Dx7Banks;
+  singer?: import("../lib/singer").SingerConfig;
   sample_map?: { version: 1; entries: Array<{ note: number; asset_id?: string; assetId?: string }> };
   performance_controller_values?: Record<string, number>;
   controller_midi_channel?: ControllerMidiChannel;
@@ -636,6 +639,7 @@ export interface PerformanceControllerDefinition {
 
 export interface SequencerInstrumentBinding {
   dx7Banks?: Dx7Banks;
+  singer?: import("../lib/singer").SingerConfig;
   sampleMap?: SampleMap;
   sampleAssets?: SampleAssets;
   performanceControllerValues?: Record<string, number>;
@@ -651,17 +655,19 @@ export interface SequencerInstrumentBinding {
 }
 
 export interface SequencerConfigSnapshot {
+  singerTakes?: import("../lib/singer").SingerTakes;
   versionBase?: { performanceId: string; id: string };
   markovPresets?: import("../lib/markovPresets").Banks;
   engineConfig?: EngineConfig;
   sampleAssets?: SampleAssets;
   routingLayout?: RoutingLayout;
   arrangerHistory?: import("../store/arrangerHistory").ArrangerHistory;
-  version: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15 | 16 | 17 | 18 | 19 | 20 | 21 | 22 | 23 | 24 | 25 | 26 | 27 | 28 | 29 | 30 | 31 | 32 | 33 | 34 | 35 | 36 | 37 | 38 | 39 | 40;
+  version: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15 | 16 | 17 | 18 | 19 | 20 | 21 | 22 | 23 | 24 | 25 | 26 | 27 | 28 | 29 | 30 | 31 | 32 | 33 | 34 | 35 | 36 | 37 | 38 | 39 | 40 | 41 | 42 | 43 | 44;
   audioGraph?: AudioGraph;
   mixer?: MixerState;
   instruments: Array<{
     dx7Banks?: Dx7Banks;
+    singer?: import("../lib/singer").SingerConfig;
     sampleMap?: SampleMap;
     performanceControllerValues?: Record<string, number>;
   controllerMidiChannel?: ControllerMidiChannel;
@@ -831,13 +837,14 @@ export interface BrowserClockLatencySettings {
 }
 
 export interface PersistedAppState {
+  singerTakes?: import("../lib/singer").SingerTakes;
   currentVersionId?: string | null;
   markovPresets?: import("../lib/markovPresets").Banks;
   engineConfig?: EngineConfig;
   sampleAssets?: SampleAssets;
   routingLayout?: RoutingLayout;
   arrangerHistory?: import("../store/arrangerHistory").ArrangerHistory;
-  version: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15 | 16 | 17 | 18 | 19 | 20 | 21 | 22;
+  version: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15 | 16 | 17 | 18 | 19 | 20 | 21 | 22 | 23 | 24 | 25 | 26;
   audioGraph?: AudioGraph;
   mixer?: MixerState;
   activePage: AppPage;
@@ -923,6 +930,7 @@ export interface SessionSequencerTimingConfig {
 }
 
 export interface SessionSequencerPadConfig {
+  pattern_id?: string;
   pad_index: number;
   length_beats?: SequencerPadLengthBeats | ControllerSequencerPadLengthBeats;
   scale_root?: SequencerScaleRoot | null;
@@ -971,9 +979,13 @@ export interface SessionSequencerTrackConfig {
 }
 
 export interface SessionScoreTrackConfig extends Omit<SessionSequencerTrackConfig, "pads" | "length_beats"> {
+  track_name?: string;
   length_beats: number;
   launch_quantization: "bar" | "score";
   pads: Array<{ pad_index: number; length_beats: number; scale_root: SequencerScaleRoot; scale_type: SequencerScaleType; mode: SequencerMode;
+    pattern_id?: string;
+    pattern_name?: string;
+    vocals?: import("../lib/singer").Vocals;
     notes: Array<{ id: string; pitch: number; velocity: number; start_ticks: number; duration_ticks: number }> }>;
 }
 
@@ -1001,6 +1013,7 @@ export interface SessionControllerSequencerTrackConfig {
 }
 
 export interface SessionSequencerConfigRequest {
+  singer_takes?: import("../lib/singer").SingerTakes;
   expected_generation?: number;
   lane_output?: SessionLaneOutputRequest;
   timing: SessionSequencerTimingConfig;
@@ -1157,6 +1170,11 @@ export interface SessionArpeggiatorStatus {
 }
 
 export interface SessionSequencerStatus {
+  singer_playback?: {
+    state: string; misses: number; errors: number; takes: number; previous: boolean;
+    member_completed?: number; member_total?: number;
+    completed: number; total: number; selections: import("../lib/singer").SingerTakes["selections"];
+  };
   configuration_generation?: number;
   source_transport_revision?: number;
   independent_sources?: boolean;
@@ -1179,7 +1197,7 @@ export interface SessionSequencerStatus {
   arpeggiators: SessionArpeggiatorStatus[];
 }
 
-export type InstrumentType = "percussion" | "melody" | "bass" | "effects_noise" | "continuous";
+export type InstrumentType = "percussion" | "melody" | "bass" | "drones" | "effects_noise" | "continuous";
 
 export interface Patch {
   midi_inputs?: { node_id: string; cc: number; label: string }[];
@@ -1197,6 +1215,7 @@ export interface Patch {
 }
 
 export interface PatchListItem {
+  has_singer?: boolean;
   has_sample_player?: boolean;
   midi_inputs?: { node_id: string; cc: number; label: string }[];
   performance_controllers?: PerformanceControllerDefinition[];
@@ -1229,6 +1248,7 @@ export interface RendererDiagnostics {
   published_sample: number;
   effective_cpus?: number | null;
   capacity_known?: boolean | null;
+  capacity_error?: string | null;
   render_requests?: number;
   slow_requests?: number;
   max_render_audio_ratio?: number;

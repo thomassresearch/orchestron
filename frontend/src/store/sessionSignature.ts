@@ -33,7 +33,7 @@ function sameSetup(a: Rack, b: Rack): boolean {
   return a === b || a.length === b.length && a.every((item, i) => {
     const other = b[i];
     return item === other || item.id === other.id && item.patchId === other.patchId &&
-      item.midiChannel === other.midiChannel && item.sampleMap === other.sampleMap && item.dx7Banks === other.dx7Banks;
+      item.midiChannel === other.midiChannel && item.singer === other.singer && item.sampleMap === other.sampleMap && item.dx7Banks === other.dx7Banks;
   });
 }
 
@@ -47,7 +47,7 @@ function rackKey({ patches, sequencerInstruments: bindings }: SessionSignatureSt
   }
   const keys = bindings.filter(b => b.patchId).map(b => JSON.stringify([
     b.id, b.patchId, revisions.get(b.patchId), b.midiChannel,
-    b.dx7Banks && stable(b.dx7Banks), b.sampleMap && stable(b.sampleMap)
+    b.singer && stable(b.singer), b.dx7Banks && stable(b.dx7Banks), b.sampleMap && stable(b.sampleMap)
   ]));
   const key = keys.sort().join("\n");
   racks.set(patches, { bindings, key });

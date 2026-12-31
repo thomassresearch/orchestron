@@ -83,6 +83,7 @@ export function ArrangeEditControls({ language, impact, endChanged, changed, err
       {[...impact].map(([id, lane]) => <section key={id}>
         <strong>{Object.values(sourceKeys).flatMap(source => sequencer[source].map(track => ({id:track.id,name:track.name}))).find(track => track.id === id)?.name ?? id}</strong>
         {lane.reordered && <p>{t.reordered}</p>}
+        {lane.removedPatterns?.map(d => <p key={d.id}>{c.pattern} · {d.name} · {t.deleted}</p>)}
         <ul>{[...lane.clips.values()].map(change => <li key={change.clip.id}>{change.clip.name} · {t[change.kind]} · {change.linked ? scope.linked : scope.editingLocal}</li>)}</ul>
       </section>)}
       <button className={clipButtonClass("edit")} onClick={() => setReview(false)}>{c.close}</button>

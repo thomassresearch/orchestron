@@ -3,6 +3,7 @@ from __future__ import annotations
 import sys
 from pathlib import PurePosixPath
 
+from backend.app.services import compiler_singer as singer
 from backend.app.models.patch import EngineConfig, PatchDocument
 from backend.app.models.audio import AudioGraph
 from backend.app.models.render_plan import RenderDependencyGraph
@@ -83,6 +84,7 @@ class CompilerService:
         hrtf_directory: PurePosixPath | None = None,
         performance_input_mode: str = "midi",
         profile: CompilationProfile = CompilationProfile.LIVE,
+        singer_files: bool = False,
         external_controller_setter: bool = False,
         offline_mixer=None,
         audio_graph=None,
@@ -94,6 +96,11 @@ class CompilerService:
                     if profile == CompilationProfile.OFFLINE and audio_graph is not None and mixer else set())
         for target in targets:
             validate_sample_target(target)
+            if singer.has_singer(target.patch):
+                if target.always_on or target.patch.always_on:
+                    raise CompilationError(["Singer requires a non-Continuous instrument."])
+                if (profile == CompilationProfile.OFFLINE or performance_input_mode == "score") and not singer_files:
+                    raise CompilationError(["Singer CSD requires a prepared phrase timeline."])
             validate_fm6_target(target)
             if target.assignment_id in bypassed:
                 continue
@@ -117,7 +124,7 @@ class CompilerService:
                 artifact.manifest["performanceControllers"] = controller_manifest
             return artifact
 
-        validate_target_channels(targets)
+        validate_target_channels(targets, phrase_files=profile == CompilationProfile.OFFLINE)
         engine = engine_config or resolve_shared_engine(targets)
 
         instrument_names = self._instrument_names(targets)
@@ -131,7 +138,7 @@ class CompilerService:
 
         sample_setup, sample_bindings = setup_sample_tables(
             targets, [str(index + offset) for index in range(1, len(targets) + 1)],
-            stored_filecode=self.sample_filecode,
+            stored_filecode=self.sample_filecode, live=profile == CompilationProfile.LIVE,
         )
         orc_lines = [
             f"sr = {engine.sr}",
@@ -157,10 +164,10 @@ class CompilerService:
                                                       for index, target in legato_targets.items()], instrument_number=1 + setter_count))
         if performance_input_mode == "score":
             orc_lines.extend([*self._orchestra_emitter.score_controller_header_lines(), ""])
-        elif legato_targets or setter_count or any(has_sample_player(target.patch) for target in targets):
+        elif legato_targets or setter_count or any(singer.has_singer(target.patch) or has_sample_player(target.patch) for target in targets):
             orc_lines.append("massign 0, 0")
             for index, target in enumerate(targets, 1):
-                if not target.always_on and not has_sample_player(target.patch) and (target.midi_channel > 0 or len(targets) == 1):
+                if not target.always_on and not singer.has_singer(target.patch) and not has_sample_player(target.patch) and (target.midi_channel > 0 or len(targets) == 1):
                     orc_lines.append(f"massign {target.midi_channel}, {note_refs[target.instance_id(index)]}")
         else:
             orc_lines.extend(

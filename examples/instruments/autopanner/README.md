@@ -1,14 +1,20 @@
 # Autopanner
 
 [Native instrument](../Autopanner.orch.instrument.json) ·
-[Editable patch](autopanner.patch.json) ·
+[Original Classic-only patch](autopanner.patch.json) ·
 [Controls and routing](../../../documentation/instrument_design/autopanner.md)
 
-A continuous stereo insert with **Tempo (BPM)**, **Beats per cycle**, and **Depth**.
-It keeps channels separate and applies complementary sine modulation at audio
-rate. Depth zero is exact bypass; full depth sweeps each channel's gain from zero
-to one. The cycle starts centered, moving right. Tempo is entered manually;
-restart the rack to apply any changed setting.
+Import the native instrument for **Classic** and **3D Binaural**. Classic keeps
+channels separate. Depth zero is exact bypass and full depth sweeps each
+channel's gain from zero to one. Switch on 3D Binaural with headphones at
+44.1 or 48 kHz to move the stereo average around the listener. All controls
+are live.
+
+The 3D path uses `3 / meters` before `hrtfmove2`. The fixed 9.54 dB boost
+compensates for the binaural filter and the default 1–3 m motion over a full
+cycle. Doubling distance still halves the amplitude. Leave headroom for
+nearby sounds. The level match depends on frequency and how much of the
+stereo signal survives the mono average.
 
 ## Reproduce
 
@@ -19,15 +25,16 @@ Run from the repository root:
 .venv/bin/python -m examples.instruments.autopanner.render
 ```
 
-The builder validates and compiles before writing the raw graph and native
-export. It does not modify the library or test fixture. Import the native file
-to add it to a library.
+The builder reproduces the original three-control version in
+`output/autopanner/classic/`. It leaves the current native instrument, library
+and test fixture untouched.
 
-The renderer feeds the same 24-second stereo harmonic source through the actual
-mixer insert compiler, followed by one second of silence. The channels share a
-chord and have distinct upper tones. Seven previews cover defaults and every
-controller endpoint, with enough time for three cycles at the slowest individual
-endpoint. WAVs and numerical metrics are saved to `output/autopanner/audio/`.
+The renderer loads the current native instrument and sends the same 24-second
+stereo chord through each setting, followed by one second of silence. Compare
+`default.wav` and `binaural.wav` over two complete cycles of the default 3D
+motion. The renderer prints the stereo RMS difference in dB. It also checks
+the Classic control endpoints and fixed distances of 1 and 8 m. WAVs and
+metrics are saved to `output/autopanner/audio/`.
 
 ```sh
 uv run --locked --project integrations/skills/orchestron-patch-creator --extra audio python \
@@ -53,9 +60,10 @@ Tests load the independent snapshot in
 They compare samples to an independent mathematical oracle, covering cycle
 duration, fractional beats, phase restart, channel isolation, complementary
 gains, exact bypass, silence, bounds, live block sizes, native round trips,
-saved instance settings and both CSD export modes.
+saved instance settings and both CSD export modes. The level regression checks
+the combined stereo energy across a complete 12-second motion cycle.
 
-## Validation — 2026-10-20
+## Original Classic-only validation — 2026-10-20
 
 - All 25 native Csound DSP cases and all 29 shared continuous-effect API cases
   passed, including the three Autopanner persistence and export cases.

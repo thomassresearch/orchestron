@@ -27,7 +27,16 @@ export function copyScorePad(id: string, source: number, target: number) {
   updateScoreTrack(id, track => {
     const pad = track.pads[source];
     if (!pad || !track.pads[target]) return track;
-    const copy = { ...pad, notes: pad.notes.map(note => ({ ...note, id: crypto.randomUUID() })) };
+    const copy = structuredClone(pad);
+    const ids = new Map(copy.notes.map(n => [n.id, crypto.randomUUID()]));
+    for (const n of copy.notes) n.id = ids.get(n.id)!;
+    if (copy.vocals) {
+      const v = copy.vocals;
+      for (const w of v.words) for (const s of w.syllables) s.noteIds = s.noteIds.map(id => ids.get(id)!);
+      if (v.silentNoteIds) v.silentNoteIds = v.silentNoteIds.map(id => ids.get(id)!);
+      for (const row of v.expression ?? []) row.noteId = ids.get(row.noteId)!;
+      for (const choice of v.compatibilityChoices ?? []) if (choice.control !== "phones") choice.targetId = ids.get(choice.targetId)!;
+    }
     return { ...track, pads: track.pads.map((previous, index) => index === target ? copy : previous) };
   });
 }

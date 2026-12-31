@@ -1,0 +1,38 @@
+export const patternLibraryCopy = {
+  english: {
+    menu: "Track menu", title: "Manage patterns", uses: "Uses", status: "Status", filter: "Unused only",
+    arranged: "In clips", hidden: "Hidden in clip", grouped: "In saved group", pending: "Pending edit", unused: "Unused",
+    selected: "Delete selected", all: "Delete all unused", confirm: "Delete patterns",
+    empty: "This track has no patterns.", none: "No unused patterns on this track.",
+    hint: "Each repeat inside a clip counts as one use. Only unused patterns can be deleted.",
+    review: "Remove these patterns from this track and its Live launcher? Choose Apply in Arrange to keep the change.",
+    busy: "Stop the preview or Live launch on this track before changing its pattern list.",
+  },
+  german: {
+    menu: "Spurmenü", title: "Patterns verwalten", uses: "Einsätze", status: "Status", filter: "Nur ungenutzte",
+    arranged: "In Clips", hidden: "Im Clip verborgen", grouped: "In gespeicherter Gruppe", pending: "Offene Änderung", unused: "Ungenutzt",
+    selected: "Auswahl löschen", all: "Alle ungenutzten löschen", confirm: "Patterns löschen",
+    empty: "Diese Spur enthält keine Patterns.", none: "Keine ungenutzten Patterns auf dieser Spur.",
+    hint: "Gezählt werden Einsätze innerhalb der Clip-Grenzen, einschließlich Wiederholungen. Nur ungenutzte Patterns lassen sich löschen.",
+    review: "Diese Patterns aus der Spur und ihrem Live-Launcher entfernen? Mit Anwenden im Arranger übernimmst du die Änderung.",
+    busy: "Beende das Vorhören oder die Live-Wiedergabe dieser Spur, bevor du die Pattern-Liste änderst.",
+  },
+  french: {
+    menu: "Menu de piste", title: "Gérer les motifs", uses: "Utilisations", status: "État", filter: "Inutilisés uniquement",
+    arranged: "Dans les clips", hidden: "Masqué dans un clip", grouped: "Dans un groupe enregistré", pending: "Modification en attente", unused: "Inutilisé",
+    selected: "Supprimer la sélection", all: "Supprimer tous les inutilisés", confirm: "Supprimer les motifs",
+    empty: "Cette piste ne contient aucun motif.", none: "Aucun motif inutilisé sur cette piste.",
+    hint: "Le décompte inclut les répétitions dans les limites des clips. Seuls les motifs inutilisés peuvent être supprimés.",
+    review: "Retirer ces motifs de la piste et de son lanceur Live ? Choisissez Appliquer dans l’arrangeur pour conserver la modification.",
+    busy: "Arrêtez la préécoute ou la lecture Live de cette piste avant de modifier la liste des motifs.",
+  },
+  spanish: {
+    menu: "Menú de pista", title: "Gestionar patrones", uses: "Usos", status: "Estado", filter: "Solo sin usar",
+    arranged: "En clips", hidden: "Oculto en un clip", grouped: "En un grupo guardado", pending: "Edición pendiente", unused: "Sin usar",
+    selected: "Eliminar selección", all: "Eliminar todos los no usados", confirm: "Eliminar patrones",
+    empty: "Esta pista no tiene patrones.", none: "No hay patrones sin usar en esta pista.",
+    hint: "Se cuentan las apariciones dentro de los límites del clip, incluidas las repeticiones. Solo puedes eliminar patrones sin usar.",
+    review: "¿Quitar estos patrones de la pista y de su lanzador Live? Elige Aplicar en el arreglador para conservar el cambio.",
+    busy: "Detén la escucha previa o la reproducción Live de esta pista antes de cambiar la lista de patrones.",
+  },
+};

@@ -1017,7 +1017,7 @@
           ]
         },
         "ap_level::kin": {
-          "expression": "1 / meters",
+          "expression": "3 / meters",
           "inputs": [
             {
               "token": "meters",

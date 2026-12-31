@@ -10,7 +10,7 @@ SOURCE_KEYS = {"sequencer": "tracks", "score": "scoreTracks", "drummer": "drumme
 
 
 def latest_document_version(recovery: bool) -> int:
-    return 22 if recovery else 40
+    return 26 if recovery else 44
 
 
 def _integer(value, minimum=0, maximum=MAX_CLIP_TICKS):
@@ -52,7 +52,15 @@ def validate_authored_clips(document, *, recovery=False):
             raise ValueError("Controller sequencers must be a list.")
         needs = requirements(document, _check_mixer, _check_gate)
         version = document.get("version")
-        if needs.effect_midi and (type(version) is not int or version != latest_document_version(recovery)):
+        if needs.expression and (type(version) is not int or version != latest_document_version(recovery)):
+            raise ValueError("Part expression requires performance v44 or recovery v26.")
+        if needs.members and (type(version) is not int or version not in ((25, 26) if recovery else (43, 44))):
+            raise ValueError("Individual singers require performance v43 or recovery v25.")
+        if needs.editable and (type(version) is not int or version not in ((24, 25, 26) if recovery else (42, 43, 44))):
+            raise ValueError("Editable Singer harmonies require performance v42 or recovery v24.")
+        if needs.singer and (type(version) is not int or version not in ((23, 24, 25, 26) if recovery else (41, 42, 43, 44))):
+            raise ValueError("singer_format requires performance v41 or recovery v23.")
+        if needs.effect_midi and (type(version) is not int or not (22 if recovery else 40) <= version <= latest_document_version(recovery)):
             raise ValueError("Continuous MIDI requires performance v40 or recovery v22.")
         if needs.no_startup_reset and (type(version) is not int or not (21 if recovery else 39) <= version <= latest_document_version(recovery)):
             raise ValueError("No startup reset requires performance v39 or recovery v21.")

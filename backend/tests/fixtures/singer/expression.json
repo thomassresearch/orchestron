@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "lineupId": "lead",
+  "layers": [
+    {
+      "target": {"kind":"part","partId":"part-1"},
+      "notes":[{"noteId":"a","controls":{"vibrato":{"mode":"off"}}}],
+      "phrases":[{"noteIds":["a"],"control":"dynamicsDb","value":{"mode":"override","interpolation":"linear","points":[[0,-8],[10000,-4]]}}]
+    },
+    {
+      "target":{"kind":"part","partId":"part-2"},
+      "notes":[{"noteId":"a","controls":{"dynamicsDb":{"mode":"off"},"vibrato":{"mode":"off"}}}],
+      "phrases":[{"noteIds":["a"],"control":"dynamicsDb","value":{"mode":"off"}}]
+    }
+  ]
+}

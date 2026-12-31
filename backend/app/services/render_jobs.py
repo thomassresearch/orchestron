@@ -5,6 +5,8 @@ from contextlib import ExitStack
 import re
 import stat
 from functools import lru_cache
+from hashlib import sha256
+from backend.app.models.singer import take_manifest
 import json
 import logging
 import os
@@ -158,6 +160,7 @@ class Job:
     owner: str
     fmt: str
     reserved: int = 0
+    snapshot: str | None = None
     decided: bool = False
     lease: DirectoryLease = field(init=False)
     pending_finish: dict | None = None
@@ -175,6 +178,9 @@ class Job:
     @property
     def result(self):
         return self.directory / ("audio." + self.fmt)
+
+    def retention(self, settings):
+        return min(settings.render_retention, 300) if self.fmt == "zip" else settings.render_retention
 
     def decide(self, normalize: bool):
         if self.state["status"] != "awaiting_confirmation" or self.decided:
@@ -272,7 +278,7 @@ class RenderJobs:
 
     def submit(self, payload, options, owner):
         settings = self.settings
-        if options["format"] not in formats():
+        if options["format"] != "zip" and options["format"] not in formats():
             raise HTTPException(422, "Audio format unavailable")
         duration = PerformanceExportService._playback_duration_seconds(payload) + 2
         if duration > settings.render_max_duration:
@@ -288,6 +294,8 @@ class RenderJobs:
             # Reserve both stereo files. Workers also check actual extended tails before synthesis.
             required = round(duration * options["sampleRate"]) * 16 + 1048576
             reserved = sum(job.reserved for job in active) + sum(size for _, size in self.staging.values())
+            if options["format"] == "zip":
+                required = min(settings.render_quota_bytes, settings.bundle_import_zip_max_uncompressed_bytes * 2)
             if required + reserved > shutil.disk_usage(tempfile.gettempdir()).free:
                 raise HTTPException(507, "Insufficient render space")
             key = secrets.token_hex(16)
@@ -310,23 +318,45 @@ class RenderJobs:
                 quota=settings.render_quota_bytes,
                 timeout=settings.render_timeout,
             )
-            (job.directory / "request.json").write_text(payload.model_dump_json(by_alias=True, exclude_unset=True))
+            snapshot = payload.model_dump_json(by_alias=True, exclude_unset=True).encode()
+            (job.directory / "request.json").write_bytes(snapshot)
+            if job.fmt == "zip":
+                options["quota"] = min(options["quota"], required)
+                job.snapshot = sha256(snapshot).hexdigest()
             used = (job.directory / "request.json").stat().st_size
             selected = select_performance_csd_instruments(payload)
             names = collect_referenced_gen_audio_stored_names_from_payload(
                 selected.model_dump(by_alias=True, mode="json")
             )
+            # Only managed, selected pairs can be staged. The worker verifies the
+            # requested intervals and ignores missing dormant takes.
+            manifest = selected.performance.config.singer_takes or payload.sequencer_config.singer_takes
+            if manifest:
+                target = inputs / "singer"
+                target.mkdir()
+                for ref in take_manifest(manifest)["selections"]:
+                    for suffix in (".json", ".wav"):
+                        name = ref["inputKey"] + "-" + ref["digest"] + suffix
+                        source = Path(settings.gen_audio_assets_dir) / "singer" / name
+                        if source.is_file():
+                            used += source.stat().st_size
+                            if used > options["quota"]:
+                                raise HTTPException(413, "Singer inputs exceed temporary storage quota")
+                            try:
+                                os.link(source, target / name)
+                            except OSError:
+                                shutil.copyfile(source, target / name)
             with self.store.protect_references():
                 for name in names:
                     source = self.store.resolve_audio_path(name)
                     used += source.stat().st_size
-                    if used > settings.render_quota_bytes:
+                    if used > options["quota"]:
                         raise HTTPException(413, "Render inputs exceed temporary storage quota")
                     try:
                         os.link(source, inputs / source.name)
                     except OSError:
                         shutil.copyfile(source, inputs / source.name)
-            if used >= settings.render_quota_bytes:
+            if used >= options["quota"]:
                 raise HTTPException(413, "Render inputs exceed temporary storage quota")
             options["quota"] -= used
             (job.directory / "options.json").write_text(json.dumps(options))
@@ -345,6 +375,20 @@ class RenderJobs:
                 self.jobs.pop(key, None)
             self.discard(job)
             raise
+
+    def consume_csd(self, key, token, owner, payload):
+        snapshot = sha256(payload.model_dump_json(by_alias=True, exclude_unset=True).encode()).hexdigest()
+        with self.lock:
+            job = self.get(key, token)
+            if job.fmt != "zip" or job.owner != owner:
+                raise HTTPException(404, "Unknown CSD preparation")
+            if job.snapshot != snapshot or job.state["status"] != "completed":
+                raise HTTPException(409, "Prepare this exact performance revision before download.")
+            # On POSIX an open file stays readable after the lease directory is removed.
+            output = job.result.open("rb")
+            del self.jobs[key]
+            self.discard(job)
+            return output
 
     def get(self, key, token):
         job = self.jobs.get(key)
@@ -369,7 +413,7 @@ class RenderJobs:
         queued = 0
         for key, job in list(self.jobs.items()):
             if job.finished:
-                if self.closed or monotonic() - job.finished > self.settings.render_retention:
+                if self.closed or monotonic() - job.finished > job.retention(self.settings):
                     self.discard(job)
                     del self.jobs[key]
                 continue

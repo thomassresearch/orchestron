@@ -1,0 +1,26 @@
+# Use separate container processes and the same app image as the API under test.
+x-engine: &engine
+  image: ${QUALIFICATION_IMAGE:-orchestron:phase7}
+  init: true
+  cpus: 4
+  mem_limit: 6g
+  shm_size: 256m
+  command: .venv/bin/python -u /probe/transport.py
+  ports: ["127.0.0.1::8000"]
+  volumes:
+    - ../singer_phase0:/backing:ro
+    - .:/probe:ro
+    - ../../output/singer-phase7:/results:ro
+services:
+  single:
+    <<: *engine
+    environment:
+      PYTHONPATH: /app:/backing
+      RENDERER: single
+      VISUALCSOUND_SEQUENCER_IMPLEMENTATION: cython
+  parallel:
+    <<: *engine
+    environment:
+      PYTHONPATH: /app:/backing
+      RENDERER: parallel
+      VISUALCSOUND_SEQUENCER_IMPLEMENTATION: cython

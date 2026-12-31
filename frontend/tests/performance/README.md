@@ -63,7 +63,7 @@ accessible control names, dialog width and focus return in all four languages.
 `verify-clip-recovery.js` uses the default clip-enabled build and a fresh browser context
 for its actual backup download; it restores through the production config reader.
 
-Run `verify-arranger-follow-scroll.js` against `clip-arranger.html?workspace=1` to check uninterrupted vertical scrolling across the playhead midpoint, diagonal swipes and manual horizontal scrolling on 15 tracks. This check uses simulated transport updates and needs no backend. Pass `true` as the second argument to refresh the Follow playhead screenshot.
+Run `verify-arranger-follow-scroll.js` against `clip-arranger.html?workspace=1` to check uninterrupted vertical scrolling across the playhead midpoint, diagonal swipes, manual horizontal scrolling and ruler zoom with Follow on and off across 15 tracks. This check uses simulated transport updates and needs no backend. Pass `true` as the second argument to refresh the Follow playhead screenshot.
 
 For audio, start a separate backend with temporary storage (repository root):
 

@@ -115,6 +115,14 @@ Use worklet underruns and render telemetry to investigate refills. Csound perfor
 logging is disabled by default to keep stdout off the render path. Enable
 `VISUALCSOUND_CSOUND_PERFORMANCE_LOGGING=true` for temporary diagnostics.
 
+## Prepared Singer audio
+
+The renderer has no transport clock. It completes a bounded phrase and releases a verified 48 kHz stereo take to the app. A preparation may finish during playback. The existing revision and launch checks own when the new audio can become audible. A failed draft leaves the last coherent revision playing.
+
+The runtime maps Score positions to source frames. A producer keeps the attack and upcoming pages resident. Before each DSP block the sequencer emits owner-specific starts, cuts and seek offsets. The parent supplies the same input to the single Csound instance or to its owning parallel worker. A lost page silences the affected span and increments the source counter. It does not advance the browser queue or initiate synthesis. A browser underrun counts a different failure at the worklet.
+
+For measurement use the [Singer transport trials](tools/singer_qualification/README.md) and record both counters. Keep synthesis timing, renderer refill times and audible consumption separate. No extra latency preset is applied to Singer.
+
 ## Sequencer clock selection
 
 Live sessions explicitly select `render_driven`. The PCM owner calls

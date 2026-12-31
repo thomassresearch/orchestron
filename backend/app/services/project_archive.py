@@ -1,6 +1,7 @@
 """Portable working copy and checkpoint tree, with one bounded JSON member per snapshot."""
 
 import json
+from itertools import chain
 from datetime import datetime
 from typing import Annotated, Literal
 from uuid import uuid4
@@ -10,6 +11,7 @@ from fastapi import HTTPException
 from pydantic import BaseModel, Field, model_validator
 from sqlalchemy import select, text
 
+from backend.app.services import singer_bundle
 from backend.app.models.export import ExportedPatchDefinition
 from backend.app.models.performance import PerformanceBase
 from backend.app.models.rack_bindings import rack_bindings
@@ -48,7 +50,7 @@ class VersionInfo(SnapshotInfo):
 
 class ProjectManifest(BaseModel):
     format: Literal["orchestron.project"]
-    version: Literal[1]
+    version: Literal[1, 2]
     working: WorkingInfo
     versions: list[VersionInfo]
 
@@ -105,7 +107,27 @@ def _complete_working_rack(db, config):
         config["patchDefinitions"] = list(by_id.values())
 
 
-def write_archive(container, project_id, output):
+def vocal_estimate(container, project_id):
+    sizes = {}
+    voices = set()
+    with container.database.session() as db:
+        working = db.get(PerformanceRecord, project_id)
+        if working is None:
+            raise HTTPException(404, "Performance not found")
+        rows = db.scalars(select(PerformanceVersionRecord.config_json).where(
+            PerformanceVersionRecord.performance_id == project_id).execution_options(yield_per=1))
+        for value in chain([working.config_json], rows):
+            if '"singer' not in value:
+                continue
+            config = json.loads(value)
+            sizes.update(singer_bundle.audio_names(singer_bundle.collect(config)))
+            for binding in rack_bindings(config):
+                for voice in (binding.get("singer") or {}).get("voices", []):
+                    voices.add(voice["bankId"] + " " + voice["version"])
+    return {"bytes": sum(sizes.values()), "voices": sorted(voices)}
+
+
+def write_archive(container, project_id, output, editable_only=False):
     limits = container.settings
     total = 0
     with (
@@ -127,7 +149,12 @@ def write_archive(container, project_id, output):
             ):
                 raise HTTPException(413, "Project exceeds the archive member or uncompressed size limit.")
 
+        refs = {}
+
         def write_json(path, payload):
+            for key, ref in singer_bundle.collect(payload, editable=editable_only).items():
+                if refs.setdefault(key, ref) != ref:
+                    raise ValueError("Conflicting project Singer selections")
             with archive.open(path, "w") as target:
                 size = stream_json(target, payload, limits.bundle_import_json_max_bytes)
                 reserve(size)
@@ -167,7 +194,7 @@ def write_archive(container, project_id, output):
             )
         manifest = ProjectManifest(
             format=FORMAT,
-            version=1,
+            version=2 if refs else 1,
             working=WorkingInfo(
                 id=project_id,
                 name=working.name,
@@ -178,6 +205,7 @@ def write_archive(container, project_id, output):
             versions=versions,
         )
         write_json(MANIFEST, manifest.model_dump(mode="json"))
+        singer_bundle.write(archive, container, refs, reserve)
         for name in sorted(assets):
             path = container.gen_asset_service.resolve_audio_path(name)
             if not path.is_file():

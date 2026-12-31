@@ -31,6 +31,37 @@ def page(items, offset=0, limit=20):
     }
 
 
+def vocal_details(payload):
+    lyric = payload.get("vocals")
+    if lyric is None:
+        return {}
+    from .singer import vocals
+
+    vocals(lyric, payload.get("notes", []))
+    parts = [s for w in lyric["words"] for s in w["syllables"]]
+    return {"vocals": {
+        "language": lyric["language"],
+        "words": len(lyric["words"]),
+        "syllables": len(parts),
+        "linkedNotes": sum(len(s["noteIds"]) for s in parts),
+        "unassignedSyllables": sum(not s["noteIds"] for s in parts),
+        "manual": sum(bool(s.get("overrides")) for s in parts),
+        "expressionNotes": len(lyric.get("expression", [])),
+        "silentNotes": len(lyric.get("silentNoteIds", [])),
+        "take": lyric.get("takeRevision", 0) + 1,
+    }}
+
+
+def local_takes(config):
+    if "singerTakes" not in config:
+        return {}
+    from .singer import take_manifest
+
+    rows = take_manifest(config["singerTakes"])["selections"]
+    return {"singerTakes": {"count": len(rows), "bytes": sum(t["size"] for t in rows),
+                            "profiles": sorted({p for t in rows for p in t["recipe"]["profiles"]})}}
+
+
 def inspect(
     config,
     *,
@@ -54,6 +85,7 @@ def inspect(
         "endTicks": m["end"],
         "endMasterBeats": str(m["end"] / QUARTER),
         "counts": counts(config),
+        **local_takes(config),
     }
     if view == "clip-groups":
         return {**base, **page(m.get("clipGroups", []), offset, limit)}
@@ -107,6 +139,7 @@ def inspect(
                     "unused": not uses,
                     "storedSteps": len(payload.get("steps", [])),
                     "storedNotes": len(payload.get("notes", [])),
+                    **vocal_details(payload),
                     "children": len(d.get("children", [])),
                     "transposeProfileId": d.get("transposeProfileId"),
                 }

@@ -15,6 +15,8 @@ import { remapMusicalTarget, targetsOtherVariationPass } from "../lib/clipArrang
 import { draftKey } from "../lib/clipArranger/editorAdapter";
 import { saveTransposeEdits, transposeFingerprint } from "../lib/clipArranger/transposeEdits";
 import { definitionRelationships, effectiveScope } from "../lib/clipArranger/relationships";
+import { patternLibraryCopy } from "../lib/clipArranger/patternLibraryCopy";
+import { LIVE_LAUNCH_GESTURE } from "../lib/livePads";
 import { editCopy } from "../lib/clipArranger/editCopy";
 import type { SequencerState } from "../types";
 import { clipSongPlayback, songDraftPlayback, previewIdFactory } from "../lib/clipArranger/songDrafts";
@@ -67,11 +69,29 @@ function assertCurrentBasis(state: AppStore) {
   if (session && !equalContent(state.sequencer.clipArrangement, session.basis)) throw Error(editCopy(state.guiLanguage).stale);
 }
 
+export function patternSlotsBusy(state: AppStore, laneId: string) {
+  const live = state.performanceAuditions[laneId];
+  return !!live?.preview_gesture || live?.workspace_gesture === LIVE_LAUNCH_GESTURE;
+}
+
+// The backend holds active and queued Live sequences by slot until their launch ends.
+function checkLiveSlots(state: AppStore, before: ClipArrangement, after: ClipArrangement) {
+  for (const id of Object.keys(state.performanceAuditions)) {
+    if (!patternSlotsBusy(state, id)) continue;
+    const patterns = (model: ClipArrangement) => model.lanes.find(l => l.id === id)?.definitions.filter(d => d.kind === "pattern");
+    const old = patterns(before), next = patterns(after);
+    if (old && next && old.some((d, i) => next[i]?.id !== d.id)) {
+      throw Error(patternLibraryCopy[state.guiLanguage].busy);
+    }
+  }
+}
+
 export function stageArrangement(model: ClipArrangement) {
   const state = useAppStore.getState(), before = frame(state);
   assertCurrentBasis(state);
   validateArrangement(model, arrangementTimings(state.sequencer));
   if (sameArrangement(before.model, model)) return;
+  checkLiveSlots(state, before.model, model);
   record(before, model);
   atomic(() => {
     // Removed windows can own an open editor. Keep unrelated drafts and close vanished targets.
@@ -240,18 +260,21 @@ export function saveArrangementEdits() {
   const basis = state.sequencer.clipArrangement!;
   assertCurrentBasis(state);
   const current = frame(state), { model, targets } = resolveArrangement(current, state);
+  const vocalDraft = useArrangementEdits.getState().vocalDraft;
   const changed = !sameArrangement(basis, model);
   const sequencer = changed ? { ...state.sequencer, clipArrangement: model, clipHistory: recordClipEdit(state.sequencer.clipHistory ?? emptyClipHistory(), basis, model, editCopy(state.guiLanguage).changes, arrangementTimings(state.sequencer)) } : state.sequencer;
   atomic(() => {
-    useArrangementEdits.setState({ session: null });
+    useArrangementEdits.setState({ session: null, vocalDraft: undefined });
     useStructureDraft.setState({ draft: null });
-    useAppStore.setState({ sequencer, ...cleanEditors(current, model, targets), sequencerEditRevision: state.sequencerEditRevision + Number(changed) });
+    useAppStore.setState({ sequencer: vocalDraft ? { ...sequencer, singerTakes: vocalDraft } : sequencer, ...cleanEditors(current, model, targets), sequencerEditRevision: state.sequencerEditRevision + Number(changed) });
   });
 }
 export function cancelArrangementEdits() {
   const state = useAppStore.getState();
+  const session = useArrangementEdits.getState().session;
+  if (session) checkLiveSlots(state, session.model, session.basis);
   atomic(() => {
-    useArrangementEdits.setState({ session: null });
+    useArrangementEdits.setState({ session: null, vocalDraft: undefined });
     useStructureDraft.setState({ draft: null });
     useAppStore.setState({ clipDrafts: {}, clipEditingKey: null, sequencerEditRevision: state.sequencerEditRevision + 1 });
   });
@@ -262,6 +285,7 @@ export function arrangementHistoryStep(redo: boolean) {
   if (!session) {
     const update = arrangementReplayUpdate(state, redo);
     const { sequencer } = update;
+    if (sequencer.clipArrangement) checkLiveSlots(state, state.sequencer.clipArrangement!, sequencer.clipArrangement);
     if (sequencer !== state.sequencer) atomic(() => {
       useStructureDraft.setState({ draft: null });
       useAppStore.setState({ ...update, ...cleanEditors(frame(state), sequencer.clipArrangement!, new Map()),
@@ -271,6 +295,7 @@ export function arrangementHistoryStep(redo: boolean) {
   }
   const current = frame(state), stack = redo ? session.future : session.past, target = stack[stack.length - 1];
   if (!target) return;
+  checkLiveSlots(state, current.model, target.model);
   atomic(() => {
     useArrangementEdits.setState({ session: { ...session, model: target.model,
       past: redo ? [...session.past, current] : stack.slice(0, -1), future: redo ? stack.slice(0, -1) : [...session.future, current] } });
@@ -281,7 +306,10 @@ export function arrangementHistoryStep(redo: boolean) {
 
 /** The runtime receives the resolved working model. Exports still use the authored sequencer. */
 export function arrangementPlayback(sequencer: SequencerState, drafts: EditFrame["drafts"], audition: DefinitionDraft | null, structure: StructureDraft | null) {
-  const state = useAppStore.getState(), working = workingSequencer(sequencer), model = working.clipArrangement;
+  const { session, vocalDraft } = useArrangementEdits.getState();
+  const source = vocalDraft && session && equalContent(session.basis, sequencer.clipArrangement)
+    ? { ...sequencer, singerTakes: vocalDraft } : sequencer;
+  const state = useAppStore.getState(), working = workingSequencer(source), model = working.clipArrangement;
   let song = working;
   if (model && (hasStructureEdits(structure) || hasChangedClipDrafts(model, drafts))) {
     try {
@@ -306,7 +334,7 @@ export function withTrackSetup<T>(affected: string[], action: () => T): T {
   // Keep draft Redo available if the setup action fails or makes no change.
   if (sameArrangement(current.model, basis) && !hasStructureEdits(current.structure) && !hasChangedClipDrafts(current.model, current.drafts)) {
     const result = action();
-    if (useAppStore.getState().sequencer.clipArrangement !== basis) useArrangementEdits.setState({ session: null });
+    if (useAppStore.getState().sequencer.clipArrangement !== basis) useArrangementEdits.setState({ session: null, vocalDraft: undefined });
     return result;
   }
   const frames = [current, ...session.past, ...session.future];

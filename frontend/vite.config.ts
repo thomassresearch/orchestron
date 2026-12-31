@@ -52,8 +52,13 @@ function chunkName(id: string): string | undefined {
   }
 
   // Keep Score's UI separate from the transport shared with the app shell.
-  if (/\/src\/components\/sequencer\/(ScoreEditor|ScoreSequencers)\.tsx$/.test(id)) {
+  if (/\/src\/components\/sequencer\/(ScoreEditor|ScoreSequencers|EditableHarmony|VocalEditor|LyricStrip|SingerPronunciation|PhonePicker|VocalExpression|VocalCurve)\.tsx$/.test(id)) {
     return "score-editor";
+  }
+
+  // Keep the arpeggiator editor independently cacheable within Perform.
+  if (id.endsWith("/src/components/sequencer/ArpeggiatorEditor.tsx")) {
+    return "arpeggiator-editor";
   }
 
   // Keep the editor deferred with Perform. The app shell imports other modules in this directory.

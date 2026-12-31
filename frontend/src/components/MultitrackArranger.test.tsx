@@ -132,8 +132,14 @@ it("follows the song across legacy lanes, loop ruler and scrollbar", () => {
     tick(24, true);
     expect(scrollbar.scrollLeft).toBe(0);
     expect(scrollbar.style.overflowX).toBe("");
-    fireEvent.wheel(lane, { deltaY: 80 });
+    expect(fireEvent.wheel(lane, { deltaY: 80 })).toBe(true);
+    expect(scrollbar.scrollLeft).toBe(0);
+    fireEvent.wheel(lane, { deltaX: 80 });
     expect(scrollbar.scrollLeft).toBe(80);
+    expect(fireEvent.wheel(ruler, { deltaY: -100 })).toBe(false);
+    expect(screen.getByText("122%")).toBeTruthy();
+    expect(fireEvent.wheel(lane, { ctrlKey: true, deltaY: -10 })).toBe(false);
+    expect(screen.getByText("135%")).toBeTruthy();
   } finally {
     width.mockRestore();
   }

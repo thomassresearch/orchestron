@@ -59,6 +59,14 @@
   background-color: rgb(34 211 238 / .16);
 }
 .arranger-marquee { position: absolute; z-index: 18; pointer-events: none; border: 1px solid #67e8f9; background: rgb(34 211 238 / .16); }
+.arranger-clip-overlap {
+  position: absolute; top: .25rem; z-index: 18; pointer-events: none; min-width: 3px;
+  background: rgb(251 113 133 / .26); border-inline-start: 3px solid #fb7185;
+}
+.arranger-clip-overlap > span {
+  position: absolute; left: 0; bottom: 0; white-space: nowrap; padding: 1px 6px;
+  background: #881337; color: #fff1f2; border-radius: 2px; font-size: .7rem; font-weight: 600;
+}
 .arranger-clip-drop {
   position: absolute; top: .25rem; z-index: 17; pointer-events: none;
   border: 2px dashed #67e8f9; border-radius: .25rem; background: rgb(8 145 178 / .22); color: #cffafe;

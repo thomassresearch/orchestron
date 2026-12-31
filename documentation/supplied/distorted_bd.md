@@ -1,6 +1,6 @@
 # Distorted BD
 
-**Navigation:** [Up](categories/drums.md) | [Previous](bass_drum.md) | [Next](roland_tr808.md) | [Instruments A–Z](instrument_index.md)
+**Navigation:** [Up](categories/drums.md) | [Previous](bass_drum.md) | [Next](tabla.md) | [Instruments A–Z](instrument_index.md)
 
 Choose this kick when you want a pitched drop and a rougher attack than [Bass Drum](bass_drum.md). Leave a little space after the hit so the downward sweep is audible.
 
@@ -18,4 +18,4 @@ Separate exponential curves lower the oscillator’s pitch, tone level and noise
 
 See the [distortion nodes](../instrument_design/supported_opcodes.md#distortion) in the Opcode and Building Block Reference.
 
-**Navigation:** [Up](categories/drums.md) | [Previous](bass_drum.md) | [Next](roland_tr808.md) | [Instruments A–Z](instrument_index.md)
+**Navigation:** [Up](categories/drums.md) | [Previous](bass_drum.md) | [Next](tabla.md) | [Instruments A–Z](instrument_index.md)

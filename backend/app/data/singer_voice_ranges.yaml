@@ -1,0 +1,48 @@
+# Inclusive endpoints in scientific pitch notation. Middle C is C4 (MIDI 60).
+# Extended is the entire usable span, including comfortable. Null means unreviewed.
+# Match an exact bank and digest. Do not inherit limits across model changes.
+version: 1
+voices:
+  - bankId: chiaki
+    version: "1.8.1"
+    digest: 3fed3be7766f8f5c87be031fa808f74b7fdfa87a5db5fc3577839dcb84668ef8
+    # Chiaki/readme.txt, line 70. The wider character.yaml mapping is for routing.
+    source: publisher
+    comfortable: [C3, G5]
+    extended: ["G#2", "G#5"]
+  - bankId: Lenz Blair
+    version: "1.0"
+    digest: 7dbd1b6932cb187b51ee5631a758524655ac0c520b4f5898a6e01ee1b3fe8f30
+    source: listening
+    comfortable: [C3, F4]
+    extended: [G2, D5]
+  - bankId: Triton
+    version: "1.0"
+    digest: 52f90b1bfc540da0e030bc4b75b003a64e933245a25bdc3037406ea6aa578fdd
+    source: listening
+    comfortable: [C3, C5]
+    extended: [G2, E5]
+  - bankId: Shirane Kan
+    version: "1.0"
+    digest: 64f1101c767e68ff981870c0aa0e499255fd09b6492416fd4817e4aec5d53f2c
+    source: listening
+    comfortable: [C3, C5]
+    extended: [G2, D5]
+  - bankId: Luther
+    version: "1.0"
+    digest: b5160cc8dcd76fa9da3ae372fd2f58c8f1a926693a34d90439f8ed77ab3e70fc
+    source: listening
+    comfortable: [G2, C5]
+    extended: [C2, E5]
+  - bankId: Yura Sashoune
+    version: "1.0"
+    digest: 3721fb469d498c890910fdfef87db0a840768776e501eb36ab6fee5c6c16fdb5
+    source: listening
+    comfortable: [G3, C4]
+    extended: [C3, A4]
+  - bankId: Mimosa AI
+    version: "1.0"
+    digest: 9c2c598b0d9a3702d1b34c32c056eec96312e3e486e78e2660bd1dd86d95e771
+    source: listening
+    comfortable: [C3, C5]
+    extended: [F2, E5]

@@ -39,11 +39,13 @@ def upload(media, name):
 @pytest.mark.parametrize("name,channels,frames", [
     ("mono.wav", 1, 24000), ("stereo.wav", 2, 12000),
     ("stereo.mp3", 2, 12000), ("long.wav", 1, 480000), ("tiny.wav", 1, 3),
-    ("stereo.m4a", 2, 12288), ("mono-alac.m4a", 1, 24000),
+    # FFmpeg may trim the last AAC packet to 736 samples or keep all 1024.
+    ("stereo.m4a", 2, (12000, 12288)), ("mono-alac.m4a", 1, 24000),
 ])
 def test_sample_ingestion_identity_and_metadata(media, name, channels, frames):
     result = upload(media, name)
-    assert (result.asset.playback.channels, result.asset.playback.frame_count) == (channels, frames)
+    assert result.asset.playback.channels == channels
+    assert result.asset.playback.frame_count in (frames if isinstance(frames, tuple) else (frames,))
     source = media.resolve_audio_path(result.asset.source.stored_name)
     assert source.read_bytes() == (SAMPLES / name).read_bytes()
     assert upload(media, name).asset_id == result.asset_id

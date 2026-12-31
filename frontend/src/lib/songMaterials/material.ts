@@ -1,3 +1,4 @@
+import { readTakes } from "../singer";
 import { controllerChannel } from "../effectMidi";
 import {
   defaultSequencerTrack,
@@ -216,6 +217,7 @@ export function collect(state: AppStore, model: ClipArrangement, content: Conten
     racks,
     content,
     sampleAssets,
+    ...(!patterns && content.lanes.some(l => l.source === "score") ? readTakes(seq.singerTakes) : {}),
     warnings,
     patterns,
   });
@@ -236,6 +238,7 @@ function sameSound(a: Binding, b: Binding, patch?: PatchListItem) {
       { ...defaults, ...a.performanceControllerValues },
       a.performanceControllerMidiCCs ?? {},
       a.controllerMidiChannel ?? "auto",
+      a.singer,
       a.sampleMap,
       a.sampleAssets,
       a.dx7Banks,
@@ -244,6 +247,7 @@ function sameSound(a: Binding, b: Binding, patch?: PatchListItem) {
       { ...defaults, ...b.performanceControllerValues },
       b.performanceControllerMidiCCs ?? {},
       b.controllerMidiChannel ?? "auto",
+      b.singer,
       b.sampleMap,
       b.sampleAssets,
       b.dx7Banks,
@@ -410,6 +414,11 @@ export function plan(state: AppStore, m: Material, matches: Matches, at: number,
     }
   const channel = (id: string) => working.sequencerInstruments.find((b) => b.id === id)!.midiChannel;
   const patterns = choices.sound === "patterns";
+  if (!patterns && m.singerTakes) {
+    const byKey = new Map(m.singerTakes.selections.map(t => [t.inputKey,t]));
+    for (const t of seq.singerTakes?.selections ?? []) byKey.set(t.inputKey,t);
+    seq = { ...seq, ...readTakes({ version:1, selections:[...byKey.values()] }) };
+  }
   for (const { lane, device } of m.devices) {
     const requested = choices.tracks[lane.id];
     const owner = lane.instrumentId && ids.get(lane.instrumentId);

@@ -26,6 +26,7 @@ import { api } from "./api/client";
 import { ConfirmationListDialog } from "./components/ConfirmationListDialog";
 import { exportCopy } from "./components/exportCopy";
 import { PerformanceExport } from "./components/PerformanceExport";
+import { vocalTransfer } from "./lib/bundleImportExport";
 import type { CsdExportOptions } from "./lib/bundleImportExport";
 import { HelpIconButton } from "./components/HelpIconButton";
 import { ImportDialogs } from "./components/ImportDialogs";
@@ -71,7 +72,7 @@ import {
 } from "./lib/sequencer";
 import { drummerRowRuntimeTrackId } from "./lib/sequencerRuntime";
 import { useImportDialogs } from "./hooks/useImportDialogs";
-import { useSequencerRuntimeController, type PreviewGestures } from "./hooks/useSequencerRuntimeController";
+import { useSequencerRuntimeController, type PreviewGestures, type WorkspaceGestures } from "./hooks/useSequencerRuntimeController";
 import { useAppStore } from "./store/useAppStore";
 import orchestronIcon from "./assets/orchestron-icon.png";
 import {
@@ -348,6 +349,10 @@ export default function App({ performWorkspace = true }: { performWorkspace?: bo
   const [sequencerError, setSequencerError] = useState<string | null>(null);
   useEffect(() => { restoreAudio(); }, []);
   const [exportOpen, setExportOpen] = useState(false);
+  const transferEstimate = useMemo(
+    () => exportOpen ? vocalTransfer(buildSequencerConfigSnapshot()) : undefined,
+    [exportOpen, buildSequencerConfigSnapshot]
+  );
   const [projectImport, setProjectImport] = useState<ProjectArchiveImport | null>(null);
   const importRequest = useRef(0);
   useEffect(() => () => { importRequest.current += 1; }, [activePage]);
@@ -416,6 +421,7 @@ export default function App({ performWorkspace = true }: { performWorkspace?: bo
     [activeMidiInput, midiInputs]
   );
   const instrumentsRunning = activeSessionState === "running";
+  const workspaceGestures = useRef<WorkspaceGestures>(new Map());
   const previewGestures = useRef<PreviewGestures>(new Map());
   const buildBackendSequencerConfig = useCallback(
     (
@@ -431,7 +437,9 @@ export default function App({ performWorkspace = true }: { performWorkspace?: bo
       const current = useAppStore.getState();
       return compileSequencerConfig(compilation, current.sequencerInstruments, mode,
         arrangerActive || !!current.sequencerRuntime.independentSources, appCopy.errors.tooManySequencerTracks,
-        previews, mode === "runtime" ? current.padAudition : null);
+        previews, mode === "runtime" ? current.padAudition : null,
+        { patches: current.patches, guiLanguage: current.guiLanguage,
+          workspaces: workspaceGestures.current, auditions: current.performanceAuditions });
     },
     [appCopy.errors]
   );
@@ -471,7 +479,7 @@ export default function App({ performWorkspace = true }: { performWorkspace?: bo
     stopSequencerTransport,
     cancelPendingArpeggiatorEdits,
   } = useSequencerRuntimeController({
-    previewGestures,
+    previewGestures, workspaceGestures,
     activePage,
     melodicVisualsVisible: !collapsedPanels.melodic,
     drummerVisualsVisible: !collapsedPanels.drummer,
@@ -1012,10 +1020,10 @@ export default function App({ performWorkspace = true }: { performWorkspace?: bo
     }) };
   }, [buildSequencerConfigSnapshot, performanceDescription, performanceName]);
 
-  const onExportSequencerConfig = useCallback(async () => {
+  const onExportSequencerConfig = useCallback(async (editable = false) => {
     try {
       const { exportedPerformanceName, payload } = await buildCurrentPerformanceExport();
-      const { blob, headers } = await api.exportPerformanceBundle(payload as unknown as Record<string, unknown>);
+      const { blob, headers } = await api.exportPerformanceBundle(payload as unknown as Record<string, unknown>, editable);
       const format = headers.get("x-orchestron-export-format") === "zip" ? "zip" : "json";
       const url = URL.createObjectURL(blob);
       const anchor = document.createElement("a");
@@ -1049,16 +1057,18 @@ export default function App({ performWorkspace = true }: { performWorkspace?: bo
           enabled: controller.enabled
         }))
     };
+    // The native projection already owns the exact selected take manifest.
+    delete exportPayload.sequencerConfig.singer_takes;
     return { payload: exportPayload, filename: sanitizePerformanceFileBaseName(exportedPerformanceName) };
   }, [buildBackendSequencerConfig, buildCurrentPerformanceExport]);
 
-  const onExportPerformanceCsd = useCallback(async (eventSource: "midiFile" | "score", options: CsdExportOptions) => {
+  const onExportPerformanceCsd = useCallback(async (eventSource: "midiFile" | "score", options: CsdExportOptions, signal?: AbortSignal) => {
     if (csdExportInProgress.current) return;
     csdExportInProgress.current = true;
     try {
       const { payload, filename } = await prepareRender();
       const exportPayload = { ...payload, eventSource, ...options };
-      const { blob } = await api.exportPerformanceCsdBundle(exportPayload as unknown as Record<string, unknown>);
+      const { blob } = await api.exportPerformanceCsdBundle(exportPayload as unknown as Record<string, unknown>, signal);
       const url = URL.createObjectURL(blob);
       const anchor = document.createElement("a");
       anchor.href = url;
@@ -1579,6 +1589,7 @@ export default function App({ performWorkspace = true }: { performWorkspace?: bo
   return (
     <div data-perform-workspace={bounded || undefined} className="app-shell text-slate-100">
       <PerformanceExport open={exportOpen} setOpen={setExportOpen} language={guiLanguage} name={performanceName}
+        vocals={transferEstimate}
         native={onExportSequencerConfig} csd={onExportPerformanceCsd} prepare={prepareRender}
         controllers={sequencerConfig.controllerSequencers.length > 0}
         duration={() => {

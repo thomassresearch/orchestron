@@ -76,11 +76,32 @@ async (page, capture = false) => {
     previous = await position();
     if (previous.y !== moved.y || previous.x <= moved.x) throw Error("Follow interrupted vertical scrolling");
   }
+  const rulerZoom = async dy => {
+    const ruler = await viewport.locator("[data-arranger-ruler]").boundingBox();
+    const scale = () => viewport.evaluate(el => parseFloat(el.style.getPropertyValue("--beat-width")));
+    const x = Math.round(box.x + box.width * .7);
+    const offset = x - box.x - await viewport.locator("[data-clip-lane] > .sticky").first().evaluate(el => el.offsetWidth);
+    const start = await position(), before = await scale();
+    await page.mouse.move(x, ruler.y + ruler.height / 2);
+    await page.mouse.wheel(0, dy);
+    await page.waitForFunction(zoom => parseFloat(document.querySelector("[data-arranger-viewport]").style.getPropertyValue("--beat-width")) !== zoom, before, { timeout: 2000 });
+    const end = await position(), after = await scale();
+    if ((after - before) * dy >= 0 || end.y !== start.y ||
+        Math.abs((start.x + offset) * after / before - end.x - offset) > 1)
+      throw Error("Ruler zoom moved the beat under the pointer or scrolled the tracks");
+  };
+  await rulerZoom(-100);
+  await rulerZoom(100);
   await page.mouse.move(0, 0);
   if (capture) await page.getByRole("region", { name: "Multitrack arranger" }).screenshot({ path: "screenshots/arranger-follow-playhead.png" });
   await follow.uncheck();
   if (Math.abs((await position()).x - previous.x) > 1) throw Error("Disabling Follow moved the timeline");
+  await rulerZoom(-100);
+  await rulerZoom(100);
   await page.mouse.move(box.x + box.width * .7, box.y + box.height / 2);
+  await page.mouse.wheel(0, -100);
+  await page.waitForFunction(y => document.querySelector("[data-arranger-viewport]").scrollTop < y, previous.y, { timeout: 2000 });
+  if (Math.abs((await position()).x - previous.x) > 1) throw Error("Wheel over tracks moved the timeline");
   await page.mouse.wheel(80, 0);
   await page.waitForFunction(x => document.querySelector("[data-arranger-viewport]").scrollLeft > x + 1, previous.x, { timeout: 2000 });
   return { vertical: motion.map(frame => frame.top), initial, following: previous, manual: await position() };
