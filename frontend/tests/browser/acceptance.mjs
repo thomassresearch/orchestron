@@ -69,7 +69,12 @@ async function rename(page, value) {
 
 async function assertSaved(page, record) {
   await expect(save(page)).toBeDisabled();
-  await expect.poll(async () => (await recovery())?.currentPerformanceUpdatedAt).toBe(record.updated_at);
+  await expect.poll(async () => {
+    const response = await api.get("/api/app-state");
+    // The first performance save can finish before the first recovery write.
+    if (response.status() === 404) return undefined;
+    return (await json(response)).state?.currentPerformanceUpdatedAt;
+  }).toBe(record.updated_at);
   const restored = await recovery();
   assert.equal(restored.currentPerformanceId, record.id);
   assert.equal(restored.performanceName, record.name);
