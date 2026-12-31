@@ -68,6 +68,19 @@ jobs:
             -o "$RUNNER_TEMP/opcodes/libstkops.dylib"
           echo "OPCODE6DIR64=$RUNNER_TEMP/opcodes:/Library/Frameworks/CsoundLib64.framework/Resources/Opcodes64" >> "$GITHUB_ENV"
           echo "RAWWAVE_PATH=$(brew --prefix stk)/share/stk/rawwaves" >> "$GITHUB_ENV"
+      - name: Install and verify FFmpeg for Singer export tests
+        if: matrix.full_suite || inputs.full_matrix
+        shell: bash
+        run: |
+          if [[ "$RUNNER_OS" == Linux ]]; then
+            sudo apt-get install -y ffmpeg
+          else
+            brew install ffmpeg
+          fi
+          encoders=$(ffmpeg -hide_banner -encoders)
+          for codec in flac libopus libmp3lame; do
+            grep -w "$codec" <<< "$encoders" || { echo "::error::Missing FFmpeg encoder $codec"; exit 1; }
+          done
       - name: Install Rust for the parallel worker
         shell: bash
         run: |
