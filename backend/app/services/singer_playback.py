@@ -294,6 +294,7 @@ class SoloPlayback:
                                              f"for {source.track_id} · Harmony {affected}")
                 raise ValueError(f"Missing Singer voice for {source.track_id}")
             track = config.tracks[source.track_id]
+            track.is_singer = True
             config.singers[ch, slots[ch]] = track
             slots[ch] += 1
             lyrics = {p.pad_index: p for p in source.pads if p.vocals}

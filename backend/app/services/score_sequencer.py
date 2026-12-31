@@ -159,6 +159,10 @@ def reconcile(runtime, config):
         track = config.tracks.get(identity)
         if track is None or not track.is_score:
             continue
+        if track.is_singer and runtime.singer_bus is not None:
+            # A live edit can move a held arpeggiator input to a direct Singer.
+            runtime._release_track_notes_locked(identity, track.midi_channel)
+            continue
         pad = runtime._active_pad_runtime(track)
         local = runtime._local_transport_offset_for(track, runtime._absolute_subunit)
         if pad is None or state.origin != runtime._absolute_subunit - local or state.pad_index != track.active_pad:

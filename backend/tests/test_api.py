@@ -14640,6 +14640,32 @@ def test_singer_discovery_is_read_only_and_optional(tmp_path, monkeypatch):
         assert client.get("/api/runtime-config").status_code == 200
 
 
+def test_score_on_singer_channel_reaches_arpeggiator(tmp_path):
+    from backend.app.engine.singer_bus import SingerBus
+
+    with _client(tmp_path) as client:
+        sid = _create_running_session(client)
+        runtime = client.app.state.container.session_service._sessions[sid]
+        # Supply the Singer channel that the mock engine does not create.
+        runtime.worker.singer_bus = SingerBus({2: 2}, 48000, 64, runtime.worker.lane_output)
+        note = dict(id="n", pitch=60, start_ticks=0, duration_ticks=20160)
+        config = dict(
+            score_tracks=[dict(track_id="lead", midi_channel=2, pads=[dict(pad_index=0, notes=[note])])],
+            arpeggiators=[
+                dict(arpeggiator_id="arp", input_channel=2, target_channel=1, enabled=True, playback_mode="live")
+            ],
+        )
+        response = client.post(f"/api/sessions/{sid}/sequencer/start", json={"config": config})
+        assert response.status_code == 200, response.text
+        runtime.sequencer.singer_bus = runtime.worker.singer_bus
+        tempo = runtime.sequencer.advance_render_block(sample_rate=48000, ksmps=64, block_start_sample=0)
+        runtime.midi_router.advance_render_block(
+            block_start_sample=0, block_end_sample=64, sample_rate=48000, tempo_bpm=tempo
+        )
+        status = runtime.midi_router.status()[0]
+        assert status.active_notes == [60], status
+
+
 def test_singer_opcode_and_prepared_draft_are_session_scoped(tmp_path, monkeypatch):
     from backend.app.engine.singer_bus import SingerBus
     from backend.app.services import singer_playback

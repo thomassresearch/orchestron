@@ -11,6 +11,7 @@ from backend.app.engine.lane_output import LaneOutputGate
 from backend.app.engine.singer_bus import CAPACITY, PAGE, Clip, Pages, Reader, SingerBus
 from backend.app.models.patch import PatchDocument
 from backend.app.models.session import (
+    SessionArpeggiatorConfig,
     SessionSequencerConfigRequest,
     SessionAuditionRequest,
     SessionDeviceTransportRequest,
@@ -337,6 +338,24 @@ def test_spline_sampling_preserves_anchors_and_respects_renderer_limits():
         assert all(p in samples for p in points)
         assert all(a[0] < b[0] for a, b in zip(samples, samples[1:]))
         assert all(-36 <= y <= 12 for x, y in samples)
+
+
+def test_score_midi_follows_arpeggiator_until_direct_singer_binding(player):
+    seq, _, _, prepare, step = player
+    request = basic()
+    request.arpeggiators = [
+        SessionArpeggiatorConfig(arpeggiator_id="arp", input_channel=1, target_channel=2, enabled=True)
+    ]
+    seq.apply_prepared(prepare(request))
+    seq.start(0)
+    assert not step(Q).any()
+    assert [message for _, message in seq._midi_service.events] == [(0x90, 60, 100)]
+
+    request.arpeggiators.clear()
+    seq.apply_prepared(prepare(request))
+    assert [message for _, message in seq._midi_service.events] == [(0x90, 60, 100), (0x80, 60, 0)]
+    assert step(Q).any()
+    assert len(seq._midi_service.events) == 2
 
 
 def test_chase_cut_ownership_pause_and_unmute(player):

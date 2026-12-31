@@ -94,16 +94,16 @@ class SingerPreparation:
             if scope in self.cache:
                 future.set_result(self.cache[scope])
                 return future
-            if scope in self.active:
-                work = self.active[scope]
-                if work.stop.is_set():
-                    raise RendererError("cancelling")
+            previous = self.active.get(scope)
+            if previous is not None and not previous.stop.is_set():
+                work = previous
                 work.listeners.add(future)
             else:
-                if len(self.active) >= 8 or sum(o == owner for o, _ in self.active) >= 2:
-                    raise RendererError("queue_full")
-                if len(self.cache) + len(self.active) >= 16:
-                    raise RendererError("storage_full")
+                if previous is None:
+                    if len(self.active) >= 8 or sum(o == owner for o, _ in self.active) >= 2:
+                        raise RendererError("queue_full")
+                    if len(self.cache) + len(self.active) >= 16:
+                        raise RendererError("storage_full")
                 body = dict(
                     protocol=1,
                     owner=hashlib.sha256(owner.encode()).hexdigest(),
@@ -115,7 +115,8 @@ class SingerPreparation:
                 )
                 work = Work(body, monotonic() + timeout, {future})
                 self.active[scope] = work
-                self.pool.submit(self._run, scope, work)
+                if previous is None:
+                    self.pool.submit(self._run, scope, work)
 
             def detach(f):
                 if f.cancelled():
@@ -128,7 +129,29 @@ class SingerPreparation:
         return future
 
     def _run(self, scope, work):
-        error = None
+        while True:
+            error = None
+            try:
+                take = self._render(scope, work)
+            except Exception as exc:
+                error = exc if isinstance(exc, RendererError) else RendererError("invalid_response")
+            with self.lock:
+                # A cancelled job has no listeners. Reuse its slot only after
+                # remote cleanup, picking up the latest replacement for this key.
+                if self.active[scope] is not work:
+                    work = self.active[scope]
+                    continue
+                self.active.pop(scope)
+                listeners = list(work.listeners)
+                break
+        for future in listeners:
+            if future.set_running_or_notify_cancel():
+                if error:
+                    future.set_exception(error)
+                else:
+                    future.set_result(take)
+
+    def _render(self, scope, work):
         temp = None
         try:
             for attempt in range(2):
@@ -149,20 +172,10 @@ class SingerPreparation:
                 os.link(temp, path)
                 take = Take(path, scope[1], metadata)
                 self.cache[scope] = take
-        except Exception as exc:
-            error = exc if isinstance(exc, RendererError) else RendererError("invalid_response")
+                return take
         finally:
             if temp:
                 temp.unlink(missing_ok=True)
-            with self.lock:
-                self.active.pop(scope)
-                listeners = list(work.listeners)
-            for future in listeners:
-                if future.set_running_or_notify_cancel():
-                    if error:
-                        future.set_exception(error)
-                    else:
-                        future.set_result(take)
 
     def _current(self, work):
         if work.stop.is_set():

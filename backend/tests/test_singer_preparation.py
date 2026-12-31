@@ -7,7 +7,7 @@ from pathlib import Path
 import socket
 import struct
 import tempfile
-from threading import Thread
+from threading import Event, Thread
 from time import monotonic, sleep
 from zipfile import ZipFile, ZipInfo
 
@@ -158,6 +158,35 @@ def test_coalescing_cancel_recovery_and_private_cache(service):
         with pytest.raises(RendererError, match=error):
             coord.prepare("a", plan(revision), timeout=0.5 if revision == 2 else 5).result(8)
     assert coord.prepare("a", plan(3)).result(8).path.is_file()
+
+
+def test_superseding_edit_reuses_phrase_during_release(service, monkeypatch):
+    coord, jobs = service
+    releasing, resume = Event(), Event()
+    original = coord.client.job
+
+    def pause_release(key, *, release=False):
+        if release and not releasing.is_set():
+            releasing.set()
+            assert resume.wait(8)
+        return original(key, release=release)
+
+    monkeypatch.setattr(coord.client, "job", pause_release)
+    first = coord.prepare("owner", plan())
+    try:
+        assert releasing.wait(8)
+        assert first.cancel()
+        assert coord.prepare("owner", plan()).cancel()
+        replacement = coord.prepare("owner", plan())
+        duplicate = coord.prepare("owner", plan())
+        assert not replacement.done()
+    finally:
+        resume.set()
+    take = replacement.result(8)
+    assert duplicate.result(8) is take
+    assert coord.prepare("owner", plan()).result(8) is take
+    assert take.path.read_bytes() == waveform(4800)
+    assert jobs.counts["released"] == 2
 
 
 def test_job_pressure_idempotency_and_leases(service):

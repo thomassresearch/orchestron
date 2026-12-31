@@ -133,6 +133,7 @@ class SequencerTrackRuntime:
     has_strums: bool = False
     is_score: bool = False
     launch_quantization: str = "bar"
+    is_singer: bool = False
 
 
 @dataclass(slots=True)

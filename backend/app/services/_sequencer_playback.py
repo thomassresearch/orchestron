@@ -278,7 +278,7 @@ def _perform_note_events_locked(self, config: SequencerRuntimeConfig, now: int, 
             continue
         pad = _active_pad_runtime(track)
         if track.is_score:
-            if self.singer_bus is None or track.midi_channel not in self.singer_bus.refs:
+            if not track.is_singer or self.singer_bus is None:
                 _scores.perform(self, track, pad, now, delay)
             continue
         if not track.enabled or pad is None or not pad.steps:
